@@ -36,6 +36,14 @@ jobs:
       - name: End-to-end tests (API and browser)
         run: uv run pytest -q
 
+      - name: Demo Worker and site tests (demo/README.md)
+        working-directory: demo
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          for file in site/sw.js site/js/*.js; do node --check "$file"; done
+
       - name: Syntax-check JavaScript
         run: |
           for file in sw.js static/js/*.js static/js/pages/*.js; do
