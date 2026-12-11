@@ -62,6 +62,8 @@ climbing/
 │   │   └── notification-health-manager.js  # Notification debugging
 │   └── ...
 ├── pyproject.toml         # Python dependencies
+├── demo/                  # Serverless demo on kitshn: an Active Site and a tiny Worker (demo/README.md)
+├── demo/                  # Serverless demo on kitshn: Active Site + tiny Worker (demo/README.md)
 ```
 
 ---
