@@ -42,7 +42,8 @@ jobs:
           npm ci --no-audit --no-fund
           npm run typecheck
           npm test
-          for file in site/sw.js site/js/*.js; do node --check "$file"; done
+          sh build-site.sh
+          for file in shim.js sw.js admin-import.js; do node --check "$file"; done
 
       - name: Syntax-check JavaScript
         run: |

@@ -1,40 +1,22 @@
-// The data side of the demo Active Site, kept apart from kitshn.recipe.ts so a test runs its SQL (demo/test). It imports
+// The data side of the demo Active Site, kept apart from kitshn.recipe.ts so the tests read it (demo/test). It imports
 // nothing, so Node loads it as a plain helper of the recipe. The rows replace the DuckDB tables of schema.sql:
 //   albums     albums + album_crew (crew is a list of names in the row)
 //   crew       climbers + climber_skills/achievements/tags (lists in the row), the face is an upload
 //   memes      memes, the image is an upload
 //   locations  locations + location_attributes (an object in the row)
 // The default row rules (read view, create use, update and delete author | control) stand in for ownership.py:
-// the person who adds a row owns it, and `control` on the site is the admin role.
-
-/**
- * Climbs, first climb and visited locations per climber, as _climber_rows in store.py. A row of `albums` holds its
- * crew as a JSON list, so json_each turns it into one row per climber.
- */
-export const CREW_STATS_SQL = `WITH climbs AS (
-  SELECT j.value AS name,
-         COALESCE(json_extract(a.data_json, '$.dateIso'), date(a.created_at / 1000, 'unixepoch')) AS day,
-         NULLIF(json_extract(a.data_json, '$.location'), '') AS location
-  FROM rows a, json_each(a.data_json, '$.crew') j
-  WHERE a.collection = 'albums'
-)
-SELECT name,
-       COUNT(*) AS climbs,
-       MIN(day) AS firstClimb,
-       (SELECT json_group_array(location) FROM (SELECT DISTINCT location FROM climbs v WHERE v.name = c.name AND location IS NOT NULL ORDER BY location)) AS locations
-FROM climbs c
-GROUP BY name`;
-
+// the person who adds a row owns it, and `control` on the site is the admin role. The state document holds what has no row
+// (`catalog`: custom skills, achievements and location attributes; `people`: names for the Admin page), and the
+// personal key `preferences` holds each member's preferences. demo/shim/api.js derives climbs, levels and "new" badges in the page.
 export const demoData = {
   live: true,
+  state: true,
+  kv: true,
   collections: {
     albums: { indexes: ["url", "location"] },
     crew: { indexes: ["name"] },
     memes: {},
     locations: { indexes: ["name"] },
-  },
-  queries: {
-    crewstats: { sql: CREW_STATS_SQL },
   },
   uploads: { enabled: true, maxBytes: 10_000_000, maxTotalBytes: 1_000_000_000, delete: "author | control" },
 } as const;

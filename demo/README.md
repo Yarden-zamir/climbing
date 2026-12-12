@@ -4,8 +4,22 @@ The demo runs the club app with no server and no database of its own. It lives o
 
 | App key | Card | What it does |
 | --- | --- | --- |
-| `demo` | Active Site at `climbing-demo` | The pages, the rows and the uploads. It replaces DuckDB, the image store and the CRUD routes. |
+| `demo` | Active Site at `climbing-demo` | The club app's own pages from `static/`, the rows and the uploads. It replaces DuckDB, the image store and the API routes. |
 | `demoapi` | Worker at `climbing-demo-api` | Two jobs that a site cannot do: `/get-meta` (read a Google Photos album page) and Web Push with VAPID keys. |
+
+## The pages
+
+The demo serves the club app's `static/` frontend unchanged, so it looks and behaves as onion-climbers.com: the same pages, animations, modals, Leaflet map, Cropper and emoji picker. `demo/build-site.sh` copies `static/` into `demo/dist`, writes each HTML route of `main.py` at its clean path (`/` and `/crew` are the crew page), and puts `demo/shim.js` first in every `<head>`.
+
+`demo/shim.js` stands in for the FastAPI server in the browser:
+
+- It answers every `fetch` of `/api/*` and `/get-meta` with `demo/shim/api.js`, which reads and writes the Active Site through `/_kitshn/sdk.js` and answers in the JSON shape of each route in `routes/`.
+- It turns the image paths of the old server into real URLs before the browser requests them: `/images/climber/<name>/face` and `/images/meme/<id>` become the row's image, `/get-image?url=` becomes the sized Google Photos URL, and `/api/profile-picture/<id>` becomes an initials avatar.
+- When someone else changes a row, the live socket tells the page, and the page refreshes its list as it does when the club app's service worker reports a change.
+
+`demo/sw.js` replaces the club app's `sw.js` at `/sw.js`. It keeps the push and notification click handlers and caches nothing, so no cached page or answer outlives a deploy or a sign-out.
+
+`/auth/login` and `/auth/logout` hand over to kitshn's sign-in. The demo has no API tokens and no `/docs`: the token menu explains that.
 
 ## How the parts map
 
@@ -15,12 +29,16 @@ The demo runs the club app with no server and no database of its own. It lives o
 | Tables `climbers`, `climber_skills`, `climber_achievements`, `climber_tags` | Collection `crew`; skills, achievements and tags are lists in each row |
 | Tables `memes`, `images` | Collection `memes` and the site's uploads (crew faces shrink to 256 px WebP in the browser) |
 | Tables `locations`, `location_attributes` | Collection `locations`; the attributes are an object in each row |
-| Derived climbs, levels and "new" badges (`store.py`) | The named query `crewstats` and `site/js/model.js` |
-| Roles and ownership (`permissions.py`) | kitshn Wires: `use` adds rows, the author edits its own rows, `control` is the admin |
-| Google sign-in (`auth.py`) | Cloudflare Access in front of the site |
+| Derived climbs, levels and "new" badges (`store.py`) | `demo/shim/model.js`, from the rows in the browser |
+| Tables `skills`, `achievements`, `attribute_keys` | Every name that a row holds, plus the custom ones in `catalog` of the site's state document |
+| Table `users` | `people` of the state document: each member's name, written on a visit |
+| Table `user_preferences` | The personal key `preferences` of each member |
+| Roles and ownership (`permissions.py`) | kitshn Wires: `use` adds rows (role `user`), the author edits its own rows, `control` is the admin. A reader with only `view` shows as `pending` |
+| Google sign-in (`auth.py`) | Cloudflare Access in front of the site; `/api/auth/user` comes from `kitshn.me()` |
 | `/get-meta` (`utils/metadata_parser.py`) | Hook `meta` to the Worker's `/get-meta` |
 | `routes/notifications.py` | Hooks `push`, `notify` and `broadcast` to the Worker; devices live in the Worker's KV namespace `PUSH_DEVICES` |
-| Daily metadata refresh (`utils/background_tasks.py`) | **Refresh now** on the Admin page |
+| Daily metadata refresh (`utils/background_tasks.py`) | **Refresh Album Metadata** on the Admin page |
+| **Export Database** on the Admin page | A JSON file in the format of `scripts/demo_export.py`, without images |
 
 Each Worker route is a hook of the site. kitshn calls the Worker with the Worker card's own Access token and puts the caller in the body. So the Worker never trusts the page for who did what, and no page talks to the Worker directly.
 
@@ -58,7 +76,7 @@ Until step 5, the demo works without album previews and without push.
    uv run scripts/demo_export.py --db climbing.duckdb --out demo-export
    ```
 
-3. Open the demo's **Admin** page, and pick the folder `demo-export` under **Import from the club database**.
+3. Open the demo's **Admin** page, and pick the folder `demo-export` on the card **Import from the club database** (`demo/admin-import.js`, which the build adds to the club app's Admin page).
 
 The import adds only rows that the site does not hold yet, so a second run adds nothing. Users, push devices, API tokens and preferences stay behind.
 
@@ -67,9 +85,11 @@ The import adds only rows that the site does not hold yet, so a second run adds 
 ```sh
 cd demo
 npm ci
-npm test            # the Worker in workerd, and the page model in Node
+npm test            # the Worker in workerd; the API adapter, the model, the shim and the build in Node
 npm run typecheck
 ```
+
+Change the demo in `demo/` only: the pages are `static/` of the club app, so a change there reaches both. When a route of `routes/` changes its JSON, change its answer in `demo/shim/api.js` too.
 
 Run the site with local data:
 
