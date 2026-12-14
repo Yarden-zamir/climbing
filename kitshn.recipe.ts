@@ -1,4 +1,4 @@
-import { cfApp, compose, defineApps, site, value } from "kitshn";
+import { action, cfApp, compose, defineApps, param, site, value } from "kitshn";
 import { demoData, demoHooks } from "./demo/site.recipe.ts";
 
 /**
@@ -10,6 +10,22 @@ const DEMO_API_CARD = "app-climbing-999493699-demoapi-prod";
 // request previews. Open to everyone through its Room on the kitshn map, as before. The key `app` keeps its card.
 const app = compose({
   hostname: ["climbing", "onion-climbers.com"],
+  // Keep Kitshn's paused backup of /data, including DuckDB and its WAL. A dump command skips the pause.
+  actions: {
+    health: action({
+      title: "Check club service",
+      level: "control",
+      service: "app",
+      run: () => ["uv", "run", "--no-sync", "scripts/club_checks.py", "health"],
+    }),
+    check_snapshot: action({
+      title: "Check the latest local DuckDB snapshot",
+      level: "control",
+      service: "app",
+      params: { max_hours: param.int({ min: 1, max: 336 }) },
+      run: ({ max_hours }) => ["uv", "run", "--no-sync", "scripts/club_checks.py", "snapshot", `${max_hours}`],
+    }),
+  },
 });
 
 // A serverless demo of the same club app, with its own storage: a tiny Worker for the

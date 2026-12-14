@@ -119,6 +119,19 @@ climbing/
 
 ---
 
+## Compose backups and checks
+
+Kitshn backs up the Compose data folder when the installation enables backups. Keep its default pause so the database and write-ahead log stay consistent. A custom dump command skips that pause. Only the application process owns the writable DuckDB file.
+
+The app also makes its own daily snapshots in `/data/backups`. Two manual Kitshn Actions require `control` on the production card.
+
+```sh
+kitshn do <card> health
+kitshn do <card> check_snapshot max_hours=26
+```
+
+The first checks the app through its Unix socket. The second opens the newest local snapshot read-only and checks its age and schema. Set the age limit from 1 to 336 hours. Neither check reads member records into the log. Check Kitshn backup history separately with `kitshn op backup.list '{"cardId":"<card>"}'`.
+
 ## API & Scripts
 
 - **API:**

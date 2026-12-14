@@ -376,7 +376,9 @@ def test_admin_stats_users_roles_and_live_role_in_session(client, admin, pending
     assert client.post(f"/api/admin/users/{pending['id']}/role", data={"new_role": "pending"}).status_code == 200
 
 
-def test_admin_export_is_a_duckdb_snapshot(client, admin, tmp_path):
+def test_admin_export_is_a_duckdb_snapshot(client, admin, tmp_path, monkeypatch):
+    # The admin export rotates snapshots under KITSHN_DATA_DIR, independently of CLIMBING_BACKUP_DIR.
+    monkeypatch.setenv("KITSHN_DATA_DIR", str(tmp_path))
     login(client, admin)
     response = client.get("/api/admin/export")
     assert response.status_code == 200, response.text
