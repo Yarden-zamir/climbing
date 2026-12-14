@@ -50,7 +50,7 @@ self.addEventListener("notificationclick", (event) => {
     ? (data.webNotificationFeatures?.originalActions || []).find((action) => action.action === event.action)
     : null;
   const urlToOpen = new URL(clickedAction?.data?.url || data.url || "/", self.location.origin).href;
-  const sameOrigin = urlToOpen.startsWith(self.location.origin);
+  const sameOrigin = new URL(urlToOpen).origin === self.location.origin;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clientList) => {
       const existing = clientList.find((client) => client.url.startsWith(self.location.origin));

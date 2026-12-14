@@ -1,10 +1,5 @@
-// Writes demo/dist, the files of the demo Active Site: the club app's own static/ frontend, unchanged, with
-// demo/shim.js as the first script of every page so the pages run without the FastAPI server.
-//   - every HTML route of main.py (`@app.get(...)` + `inject_css_version("static/<page>.html")`) at a clean path
-//     (`/crew` serves crew/index.html), and each static/*.html at its /static/ path as the club app serves it;
-//   - static/ as /static/, /sw.js (demo/sw.js), /favicon.ico, and the shim under /demo/;
-//   - /auth/login and /auth/logout, which hand over to kitshn's sign-in, and /docs, which the token menu opens.
-// kitshn deploy runs it through demo/build-site.sh (the `build` of the `demo` app).
+// Build the public demo from the club's HTML routes and selected assets. Only the copies in demo/dist change.
+import { writeArtwork } from "./art.mjs";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -54,10 +49,26 @@ export function versionAssets(html, versionOf) {
 /** The page without its preloads of /api/ routes: a preload bypasses fetch(), so the shim cannot answer it. */
 export const dropApiPreloads = (html) => html.replace(/[ \t]*<link rel="preload" href="\/api\/[^"]*"[^>]*>\n?/g, "");
 
-/** The demo's extra script of a page: the import card of the Admin page. */
 export function addPageScripts(html, file) {
-  if (file !== "admin.html") return html;
-  return html.replace(/<\/body>/i, '    <script type="module" src="/demo/admin-import.js"></script>\n</body>');
+  if (file === "admin.html") {
+    html = html.replace('<div id="dashboard" class="admin-section active">', `$&
+      <section id="requests" hidden><h2>Join requests</h2><p role="status"></p><ul></ul></section>`);
+  }
+  if (file === "privacy.html") {
+    html = html.replace(/<!-- Privacy Link -->[\s\S]*?<\/a>/, "").replace('<script src="/static/js/pages/privacy.js"></script>', "");
+    html = html.replace(/<main>[\s\S]*?<\/footer>/, `<main class="demo-access">
+        <h1>Demo privacy</h1>
+        <p>Visitors see fictional climbers, albums, memes and locations. Do not use the sample map for navigation.</p>
+        <p>Only the site owner sees your request email. The owner reviews requests in Kitshn. Cloudflare Access handles sign-in.</p>
+        <p>Approved members can see each other’s posts, files and member identifiers. Use test content only. Shared album links can grant access outside the demo.</p>
+        <p>Notifications are optional. Sign out to stop them on this device.</p>
+        <a href="/">Back to the crew</a>
+      </main>`);
+  }
+  if (file === "crew.html")
+    html = html.replace("</nav>", `</nav>
+      <aside class="demo-banner"><span>Club demo · Explore a sample crew</span><a href="/join">Join the demo</a></aside>`);
+  return html.replace("</head>", '<link rel="stylesheet" href="/demo/access.css"><script type="module" src="/demo/access.js"></script></head>');
 }
 
 /** A tiny page that hands over to kitshn (login, logout) or explains what the demo leaves out (/docs). */
@@ -70,39 +81,38 @@ function handoverPage(title, script, text) {
     <title>${title}</title>
     <link rel="icon" href="/static/favicon/favicon.ico">
     <link rel="stylesheet" href="/static/css/styles.css" />
-    ${script ? `<script type="module">${script}</script>` : ""}
+    <link rel="stylesheet" href="/demo/access.css">
+    ${script ? '<script type="module" src="/demo/access.js"></script>' : ""}
 </head>
 <body>
-    <main style="max-width: 36rem; margin: 4rem auto; padding: 0 1.5rem; text-align: center;">
+    <main class="demo-access">
         <h1>${title}</h1>
-        <p>${text}</p>
-        <p><a href="/">Back to the crew</a></p>
+        ${text}
+        <p><a id="back" href="/">Back to the demo</a></p>
     </main>
 </body>
 </html>
 `;
 }
 
+const login = handoverPage("Club demo", true, `<p>Approved members can sign in with Cloudflare Access and return to the demo.</p>
+    <button id="sign-in">Sign in</button>
+    <form>
+      <h2>New here?</h2>
+      <p>Request access to add your own test content. Only the demo owner can read your request.</p>
+      <label>Email for sign-in<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+      <button>Request access</button>
+    </form>
+    <p role="status"></p>`);
 const AUTH_PAGES = {
-  // static/js/auth.js sends `?next=<page>`; kitshn's own sign-in takes the same `next`.
-  "auth/login/index.html": handoverPage(
-    "Signing in…",
-    `import kitshn from "/_kitshn/sdk.js";
-const next = new URLSearchParams(location.search).get("next");
-kitshn.login(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");`,
-    "The demo signs you in with kitshn.",
-  ),
-  "auth/logout/index.html": handoverPage(
-    "Signing out…",
-    `import kitshn from "/_kitshn/sdk.js";
-localStorage.removeItem("auth_user_cache_v1");
-kitshn.logout();`,
-    "The demo signs you out of kitshn.",
-  ),
+  "auth/login/index.html": login,
+  "join/index.html": login,
+  "auth/return/index.html": handoverPage("Welcome back", true, "<p>Checking access…</p>"),
+  "auth/logout/index.html": handoverPage("Sign out", true, "<p>Ending this session…</p>"),
   "docs/index.html": handoverPage(
     "API documentation",
     "",
-    "The demo has no FastAPI server, so it has no /docs. Its pages read and write through the Active Site routes of kitshn under <code>/_kitshn/</code>.",
+    "<p>The demo uses Kitshn Active Site routes under <code>/_kitshn/</code>. It does not issue API tokens.</p>",
   ),
 };
 
@@ -114,26 +124,41 @@ export async function build(out = DIST) {
   };
   const staticDir = join(ROOT, "static");
   await rm(out, { recursive: true, force: true });
-  await cp(staticDir, join(out, "static"), { recursive: true });
+  // Only frontend assets. Never copy static/photos, local exports or arbitrary files into a public release.
+  const assets = ["css", "js", "icons", "emoji", "favicon", "manifest.json", "knowledge-full.webp", "knowledge-preview.webp"];
+  for (const path of assets) await cp(join(staticDir, path), join(out, "static", path), { recursive: true });
+  await writeArtwork(write);
+  const auth = await readFile(join(staticDir, "js/auth.js"), "utf8");
+  const adapter = await readFile(join(ROOT, "demo/auth.js"), "utf8");
+  const marker = "// Initialize auth manager as early as possible";
+  if (!auth.includes(marker)) throw new Error("Check the demo auth adapter against the new AuthManager.");
+  const demoAuth = auth.replace(marker, () => adapter + "\n" + marker)
+    .replace("encodeURIComponent(page)", "encodeURIComponent(page + location.hash)");
+  await write("static/js/auth.js", demoAuth);
+  // The club checks the key before its lazy load. Keep the registration check, then load the key on opt-in.
+  const notifications = await readFile(join(staticDir, "js/notifications.js"), "utf8");
+  await write("static/js/notifications.js", notifications
+    .replace("if (!this.registration || !this.vapidPublicKey)", "if (!this.registration)")
+    .replace("console.log('Push subscription created:', this.subscription);", ""));
+  for (const file of ["access.css", "access.js"]) await cp(join(ROOT, "demo", file), join(out, "demo", file));
 
   const versions = new Map();
   const versionOf = (file) => versions.get(file) ?? "0";
   for (const file of ["css/styles.css", ...(await readdir(join(staticDir, "js"), { recursive: true })).filter((f) => f.endsWith(".js")).map((f) => `js/${f}`)]) {
-    versions.set(file, createHash("sha256").update(await readFile(join(staticDir, file))).digest("hex").slice(0, 10));
+    versions.set(file, createHash("sha256").update(await readFile(join(out, "static", file))).digest("hex").slice(0, 10));
   }
-  const page = async (file) => addPageScripts(injectShim(dropApiPreloads(versionAssets(await readFile(join(staticDir, file), "utf8"), versionOf))), file);
+  const page = async (file) => versionAssets(addPageScripts(injectShim(dropApiPreloads(await readFile(join(staticDir, file), "utf8"))), file), versionOf);
 
   const routes = pageRoutes(await readFile(join(ROOT, "main.py"), "utf8"));
   if (!routes.some(([path]) => path === "/")) throw new Error("main.py serves no page at /: pageRoutes no longer reads it.");
   // admin-notifications.html has no route in main.py; the club app serves it only from /static/.
   for (const [path, file] of [...routes, ["/admin-notifications", "admin-notifications.html"]]) await write(routeFile(path), await page(file));
-  for (const file of (await readdir(staticDir)).filter((f) => f.endsWith(".html"))) await write(`static/${file}`, await page(file));
+  for (const file of new Set([...routes.map(([, file]) => file), "admin-notifications.html"])) await write(`static/${file}`, await page(file));
 
   for (const [file, content] of Object.entries(AUTH_PAGES)) await write(file, content);
   await cp(join(ROOT, "demo", "sw.js"), join(out, "sw.js"));
   await cp(join(staticDir, "favicon", "favicon.ico"), join(out, "favicon.ico"));
   await cp(join(ROOT, "demo", "shim.js"), join(out, "demo", "shim.js"));
-  await cp(join(ROOT, "demo", "admin-import.js"), join(out, "demo", "admin-import.js"));
   await cp(join(ROOT, "demo", "shim"), join(out, "demo", "shim"), { recursive: true });
   return routes;
 }

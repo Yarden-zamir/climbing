@@ -12,7 +12,7 @@ const app = compose({
   hostname: ["climbing", "onion-climbers.com"],
 });
 
-// A serverless demo of the same club app, on cards of its own in the Room Private (owner only): a tiny Worker for the
+// A serverless demo of the same club app, with its own storage: a tiny Worker for the
 // two jobs that a site cannot do, and an Active Site for the pages and the data. It shares nothing with `app`.
 const demoapi = cfApp({
   card: DEMO_API_CARD,
@@ -26,14 +26,15 @@ const demoapi = cfApp({
   env: { VAPID_SUBJECT: value.string({ default: "mailto:climbing@yarden-zamir.com" }) },
 });
 
-const demo = site({
-  card: "app-climbing-999493699-demo-prod",
+// A new key and origin keep the old private site's database, uploads and browser caches private.
+const clubdemo = site({
+  suggest: { wires: [{ who: "everyone", level: "view" }] },
   output: "demo/dist",
   build: "sh demo/build-site.sh",
-  hostname: "climbing-demo",
+  hostname: "climbing-club-demo",
   ...demoData,
   hooks: demoHooks(DEMO_API_CARD),
   needs: [demoapi],
 });
 
-export default defineApps({ app, demoapi, demo });
+export default defineApps({ app, demoapi, clubdemo });

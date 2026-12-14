@@ -33,7 +33,9 @@ export type Notification = {
   readonly data: Readonly<Record<string, string>>;
 };
 
-const DEVICE_PREFIX = "device:";
+// Keep the existing private site's subscriptions in place. Every other site gets its own namespace.
+const devicePrefix = (cardId: string) =>
+  cardId === "app-climbing-999493699-demo-prod" ? "device:" : `site:${encodeURIComponent(cardId)}:device:`;
 const ICON = "/static/favicon/android-chrome-192x192.png";
 const BADGE = "/static/favicon/favicon-32x32.png";
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -61,7 +63,7 @@ export function notificationOf(event: SiteEvent, creator: string): { type: Event
           badge: BADGE,
           tag: cut(`album_created:${event.url}`, 200),
           requireInteraction: false,
-          data: { url: `/?album=${encodeURIComponent(event.url)}` },
+          data: { url: `/albums?album=${encodeURIComponent(event.url)}` },
         },
       };
     }
@@ -139,31 +141,31 @@ export async function vapidKeys(privateKeyB64: string, subject: string): Promise
   return { subject, publicKey: base64Url(raw), privateKey: jwk.d };
 }
 
-async function deviceKey(endpoint: string): Promise<string> {
+async function deviceKey(cardId: string, endpoint: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint)));
-  return DEVICE_PREFIX + [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return devicePrefix(cardId) + [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function saveDevice(kv: KVNamespace, device: Device): Promise<void> {
-  await kv.put(await deviceKey(device.subscription.endpoint), JSON.stringify(device));
+export async function saveDevice(kv: KVNamespace, cardId: string, device: Device): Promise<void> {
+  await kv.put(await deviceKey(cardId, device.subscription.endpoint), JSON.stringify(device));
 }
 
-export async function deleteDevice(kv: KVNamespace, endpoint: string): Promise<boolean> {
-  const key = await deviceKey(endpoint);
+export async function deleteDevice(kv: KVNamespace, cardId: string, endpoint: string): Promise<boolean> {
+  const key = await deviceKey(cardId, endpoint);
   if ((await kv.get(key)) === null) return false;
   await kv.delete(key);
   return true;
 }
 
-export async function readDevice(kv: KVNamespace, endpoint: string): Promise<Device | null> {
-  return kv.get<Device>(await deviceKey(endpoint), "json");
+export async function readDevice(kv: KVNamespace, cardId: string, endpoint: string): Promise<Device | null> {
+  return kv.get<Device>(await deviceKey(cardId, endpoint), "json");
 }
 
-async function allDevices(kv: KVNamespace): Promise<{ key: string; device: Device }[]> {
+async function allDevices(kv: KVNamespace, cardId: string): Promise<{ key: string; device: Device }[]> {
   const out: { key: string; device: Device }[] = [];
   let cursor: string | undefined;
   do {
-    const page = await kv.list({ prefix: DEVICE_PREFIX, ...(cursor === undefined ? {} : { cursor }) });
+    const page = await kv.list({ prefix: devicePrefix(cardId), ...(cursor === undefined ? {} : { cursor }) });
     for (const { name } of page.keys) {
       const device = await kv.get<Device>(name, "json");
       if (device !== null) out.push({ key: name, device });
@@ -184,6 +186,7 @@ export interface FanOut {
 /** Sends one notification to every device that wants `type`, as send_push_notification_to_subscriptions. */
 export async function fanOut(
   kv: KVNamespace,
+  cardId: string,
   vapid: Vapid,
   type: EventType,
   notification: Notification,
@@ -193,14 +196,14 @@ export async function fanOut(
   let failed = 0;
   let removed = 0;
   let skipped = 0;
-  for (const { key, device } of await allDevices(kv)) {
+  for (const { key, device } of await allDevices(kv, cardId)) {
     if (device.preferences[type] === false) {
       skipped++;
       continue;
     }
     try {
       const payload = await buildPushPayload({ data: notification, options: { ttl: 24 * 60 * 60, urgency: "normal" } }, device.subscription, vapid);
-      const response = await fetcher(device.subscription.endpoint, payload);
+      const response = await fetcher(device.subscription.endpoint, { ...payload, redirect: "error" });
       await response.body?.cancel();
       if (response.status === 404 || response.status === 410) {
         await kv.delete(key);

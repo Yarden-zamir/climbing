@@ -106,7 +106,11 @@ function subscriptionOf(value: unknown) {
   const p256dh = text(value["keys"]["p256dh"], 200);
   const auth = text(value["keys"]["auth"], 100);
   if (endpoint === null || p256dh === null || auth === null || !URL.canParse(endpoint)) return null;
-  if (new URL(endpoint).protocol !== "https:") return null;
+  const url = new URL(endpoint);
+  const host = url.hostname;
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+  if (host !== "fcm.googleapis.com" && host !== "updates.push.services.mozilla.com" &&
+      host !== "web.push.apple.com" && !host.endsWith(".notify.windows.com")) return null;
   const expirationTime = typeof value["expirationTime"] === "number" ? value["expirationTime"] : null;
   return { endpoint, expirationTime, keys: { p256dh, auth } };
 }
@@ -125,7 +129,9 @@ async function pushRoute(envelope: Envelope, env: Env): Promise<Response> {
       const preferences = preferencesOf(payload["preferences"]);
       if (subscription === null || deviceId === null || deviceId.length < 10 || preferences === null)
         return refuse("A subscription, a device id and valid preferences are required.");
-      await saveDevice(env.PUSH_DEVICES, {
+      const current = await readDevice(env.PUSH_DEVICES, envelope.cardId, subscription.endpoint);
+      if (current && current.principalId !== envelope.actor.principalId) return refuse("This device belongs to another member.");
+      await saveDevice(env.PUSH_DEVICES, envelope.cardId, {
         subscription,
         deviceId,
         preferences,
@@ -137,13 +143,16 @@ async function pushRoute(envelope: Envelope, env: Env): Promise<Response> {
     case "status": {
       const endpoint = text(payload["endpoint"], 2000);
       if (endpoint === null) return refuse("An endpoint is required.");
-      const device = await readDevice(env.PUSH_DEVICES, endpoint);
-      return json({ ok: true, subscribed: device !== null, preferences: device?.preferences ?? null });
+      const device = await readDevice(env.PUSH_DEVICES, envelope.cardId, endpoint);
+      if (!device || device.principalId !== envelope.actor.principalId) return json({ ok: true, subscribed: false });
+      return json({ ok: true, subscribed: true, preferences: device.preferences });
     }
     case "unsubscribe": {
       const endpoint = text(payload["endpoint"], 2000);
       if (endpoint === null) return refuse("An endpoint is required.");
-      return json({ ok: true, removed: await deleteDevice(env.PUSH_DEVICES, endpoint) });
+      const device = await readDevice(env.PUSH_DEVICES, envelope.cardId, endpoint);
+      if (!device || device.principalId !== envelope.actor.principalId) return json({ ok: true, removed: false });
+      return json({ ok: true, removed: await deleteDevice(env.PUSH_DEVICES, envelope.cardId, endpoint) });
     }
     default:
       return refuse("action is key, subscribe, status or unsubscribe.");
@@ -157,13 +166,13 @@ async function sendRoute(envelope: Envelope, env: Env, fetcher: Fetcher, broadca
     const title = text(envelope.payload["title"], 200);
     const body = text(envelope.payload["body"], 1000);
     if (title === null || title === "" || body === null) return fail(400, "A title and a body are required.");
-    return json(await fanOut(env.PUSH_DEVICES, vapid, "system_announcements", announcementOf(title, body), fetcher));
+    return json(await fanOut(env.PUSH_DEVICES, envelope.cardId, vapid, "system_announcements", announcementOf(title, body), fetcher));
   }
   const event = siteEventOf(envelope.payload);
   if (event === null) return fail(400, "The payload is no known site event.");
   // The creator comes from kitshn's envelope, never from the page.
   const { type, notification } = notificationOf(event, envelope.actor.name ?? "Someone");
-  return json(await fanOut(env.PUSH_DEVICES, vapid, type, notification, fetcher));
+  return json(await fanOut(env.PUSH_DEVICES, envelope.cardId, vapid, type, notification, fetcher));
 }
 
 export async function handle(request: Request, env: Env, fetcher: Fetcher): Promise<Response> {

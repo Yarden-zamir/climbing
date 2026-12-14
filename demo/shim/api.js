@@ -1,5 +1,5 @@
-// The FastAPI routes of the club app (routes/*.py), answered in the browser over the demo's Active Site: rows, shared
-// and personal keys, uploads and the hooks of the demo Worker. demo/shim.js sends every `/api/*` and `/get-meta`
+// The FastAPI routes of the club app (routes/*.py), answered in the browser over the demo's Active Site: rows,
+// personal keys, uploads and the hooks of the demo Worker. demo/shim.js sends every `/api/*` and `/get-meta`
 // request of the unchanged static/ pages here. Each answer has the JSON shape of the club app's route.
 import {
   HttpError,
@@ -26,17 +26,6 @@ import {
 } from "./model.js";
 
 const COLLECTIONS = ["albums", "crew", "memes", "locations"];
-/** The list routes that show each collection; a change by someone else refreshes them (api.js onListUpdated). */
-const LIST_PATHS = {
-  albums: ["/api/albums/enriched", "/api/crew", "/api/locations"],
-  crew: ["/api/crew", "/api/albums/enriched"],
-  memes: ["/api/memes"],
-  locations: ["/api/locations"],
-};
-/**
- * A cached list is read again after this long, unless it was read after the live socket (re)connected: from then on
- * the socket's row events keep it fresh.
- */
 const CACHE_MS = 5000;
 const NOTIFICATION_TYPES = ["album_created", "crew_member_added", "meme_uploaded", "system_announcements"];
 const PERMISSION_DESCRIPTIONS = {
@@ -54,21 +43,31 @@ const ok = (body, status = 200, headers = {}) => ({ status, body, headers });
 
 /**
  * @param kitshn  the default export of /_kitshn/sdk.js
- * @param env     what the browser gives: `now`, `storage` (localStorage), `session` (sessionStorage), `shrinkFace(file)`,
- *                `push` ({ subscription(), showNotification(payload) }), `onImages(index)`, `onListsChanged(paths)`
+ * @param env     what the browser gives: `now`, `storage` (localStorage), `shrinkFace(file)`,
+ *                `push` ({ subscription(), showNotification(payload) }), `onImages(index)`, `onIdentityChanged()`, `samples`
  */
 export function createApi(kitshn, env) {
   const now = env.now ?? Date.now;
   const cache = new Map();
-  /** The row events that arrive while this page writes that row, by `collection/id`; the write's answer sorts them. */
-  const held = new Map();
   const tempFaces = new Map();
-  const connectedAt = new Map();
-  let mePromise = null;
-
-  // ── Rows ──────────────────────────────────────────────────────────────────
-
-  const me = () => (mePromise ??= kitshn.me().catch(() => ({ signedIn: false })));
+  let identity;
+  let checking;
+  // Coalesce startup reads. A focus or approval check must reach the server again.
+  function me(refresh = false) {
+    if (checking) return checking;
+    if (identity && !refresh) return Promise.resolve(identity);
+    checking = kitshn.me().then((next) => {
+      if (identity && (identity.principalId !== next.principalId || roleOf(identity) !== roleOf(next))) {
+        cache.clear();
+        tempFaces.clear();
+        publishImages();
+        env.onIdentityChanged?.();
+      }
+      identity = next;
+      return next;
+    }).finally(() => { checking = null; });
+    return checking;
+  }
 
   async function listAll(name) {
     const out = [];
@@ -81,101 +80,67 @@ export function createApi(kitshn, env) {
     return out;
   }
 
-  /** Every row of a collection: from the cache while the live socket keeps it fresh, else read again. */
   async function rows(name) {
+    const caller = await me();
     const entry = cache.get(name);
-    const fresh = (e) => e.loadedAt >= (connectedAt.get(name) ?? Infinity) || now() - e.loadedAt < CACHE_MS;
-    if (entry && (entry.promise || fresh(entry))) {
-      if (entry.promise) await entry.promise;
-      return [...cache.get(name).rows.values()];
+    if (entry && now() - entry.at < CACHE_MS) return entry.promise;
+    const promise = (async () => {
+      const fixtures = env.samples?.[name] ?? [];
+      const saved = caller.signedIn && (caller.canUse || caller.canControl) ? await listAll(name) : [];
+      const list = [...fixtures, ...saved];
+      if (caller.principalId !== identity.principalId || roleOf(caller) !== roleOf(identity)) throw new HttpError(401, "Account changed");
+      if (name === "crew" || name === "memes") publishImages(name, list);
+      return list;
+    })();
+    cache.set(name, { at: now(), promise });
+    try {
+      return await promise;
+    } catch (error) {
+      cache.delete(name);
+      throw error;
     }
-    const promise = listAll(name).then(
-      (list) => {
-        // A row event during the read may be missing from the list: then the next read lists again.
-        const missed = cache.get(name)?.missed === true;
-        cache.set(name, { rows: new Map(list.map((row) => [row.id, row])), loadedAt: missed ? 0 : now(), promise: null });
-        if (name === "crew" || name === "memes") publishImages();
-      },
-      (error) => {
-        cache.delete(name);
-        throw error;
-      },
-    );
-    cache.set(name, { rows: entry?.rows ?? new Map(), loadedAt: 0, promise });
-    await promise;
-    return [...cache.get(name).rows.values()];
   }
 
   const all = () => Promise.all(COLLECTIONS.map(rows)).then(([albums, crew, memes, locations]) => ({ albums, crew, memes, locations }));
 
-  function publishImages() {
-    const crew = cache.get("crew")?.rows;
-    const memes = cache.get("memes")?.rows;
-    env.onImages?.(imageIndexOf([...(crew?.values() ?? [])], [...(memes?.values() ?? [])]));
+  // Keep the other collection's image index when these requests finish in either order.
+  const images = {};
+  function publishImages(name, list) {
+    if (name) images[name] = list;
+    else images.crew = images.memes = [];
+    env.onImages?.(imageIndexOf(images.crew ?? [], images.memes ?? []));
   }
 
-  /**
-   * Puts a row (or its removal, `row` null) into the cache when it is news: a newer version, or a delete of a row
-   * the cache holds. Answers whether it was news, so a row event of this page's own write changes nothing.
-   */
-  function applyRow(name, id, row) {
-    const entry = cache.get(name);
-    if (!entry) return false;
-    if (entry.promise) {
-      // A row event during the read may be missing from the list: the next read lists again.
-      entry.missed = true;
-      return true;
-    }
-    const current = entry.rows.get(id);
-    if (row ? current && current.version >= row.version : !current) return false;
-    if (row) entry.rows.set(id, row);
-    else entry.rows.delete(id);
-    if (name === "crew" || name === "memes") publishImages();
-    return true;
-  }
-
-  /** A row event of the live socket: someone else's change refreshes the lists that show it. */
-  function onRowEvent(name, message) {
-    if (applyRow(name, message.id, message.row ?? null)) env.onListsChanged?.(LIST_PATHS[name]);
-  }
-
-  for (const name of COLLECTIONS) {
-    kitshn.collection(name).subscribe((message) => {
-      if (message.type === "connected") connectedAt.set(name, now());
-      else if (held.has(`${name}/${message.id}`)) held.get(`${name}/${message.id}`).push(message);
-      else onRowEvent(name, message);
-    });
-  }
-
-  /** One write of a row; the cache takes the answer at once, so the page reads its own change. */
-  async function write(name, id, run) {
-    const key = `${name}/${id}`;
-    held.set(key, []);
-    let result;
+  async function write(name, run) {
     try {
-      result = await run(kitshn.collection(name));
-      if (result && typeof result === "object" && "data" in result) applyRow(name, result.id, result);
-      else if (result === null) applyRow(name, id, null);
-      else cache.delete(name);
+      const result = await run(kitshn.collection(name));
+      cache.delete(name);
+      return result;
     } catch (error) {
       throw httpErrorOf(error);
-    } finally {
-      const events = held.get(key);
-      held.delete(key);
-      // The event of this write now matches the cache; any other one is someone else's.
-      for (const message of events) onRowEvent(name, message);
     }
-    return result;
   }
 
-  const add = (name, data, id) => write(name, id, (c) => c.add(data, id ? { id } : undefined));
-  const patch = (name, row, change) => write(name, row.id, (c) => c.patch(row.id, change));
-  const remove = (name, id) => write(name, id, (c) => c.delete(id));
+  const add = (name, data, id) => write(name, c => c.add(data, { id }));
+  function requireEditable(row) {
+    if (row.sample) throw new HttpError(403, "Sample entries are read-only. Add your own entry to edit it.");
+    if (!identity.canControl && row.createdBy !== identity.principalId)
+      throw new HttpError(403, "Only the member who added this, or an admin, can change it.");
+  }
+  async function patch(name, row, change) {
+    requireEditable(row);
+    return write(name, c => c.patch(row.id, change));
+  }
+  async function remove(name, row) {
+    requireEditable(row);
+    return write(name, c => c.delete(row.id));
+  }
 
   /** Patches each row that `change` changes; a refused row (another member's) counts, the rest still go through. */
   async function patchEach(name, list, change) {
     let refused = 0;
     for (const row of list) {
+      if (row.sample) continue;
       const next = change(row);
       if (next === null) continue;
       await patch(name, row, next).catch((error) => {
@@ -190,46 +155,19 @@ export function createApi(kitshn, env) {
   const albumByUrl = async (url) => (await rows("albums")).find((row) => row.data.url === url) ?? null;
   const locationByName = async (name) => (await rows("locations")).find((row) => row.data.name === name) ?? null;
 
-  // ── The shared state document and personal keys ───────────────────────────
-  // The state document holds what has no row: `catalog` (custom skills, achievements and location attributes) and
-  // `people` (names for the Admin page). It always exists to a reader, so reading it never answers 404.
-
-  async function readState(field) {
-    try {
-      return (await kitshn.state().get()).value?.[field] ?? {};
-    } catch {
-      return {};
-    }
+  // Shared state is public. Store the catalog in a members-only collection instead.
+  async function catalog() {
+    if (roleOf(await me()) === "pending") return {};
+    return (await listAll("catalog"))[0]?.data ?? {};
   }
 
-  async function patchState(change) {
-    try {
-      await kitshn.state().patch(change);
-    } catch (error) {
-      throw httpErrorOf(error);
-    }
+  async function saveCatalog(change) {
+    const collection = kitshn.collection("catalog");
+    if ((await listAll("catalog")).length) await collection.patch("items", change);
+    else await collection.add(change, { id: "items" });
   }
 
-  const catalog = () => readState("catalog");
-
-  /** Each signed-in member writes their name once a session, so the Admin page can list the people of the club. */
-  async function recordVisit(user) {
-    try {
-      if (env.session?.getItem("demo_people_seen") === user.id) return;
-      await kitshn.state().patch({ people: { [user.id]: { name: user.name, lastSeen: new Date(now()).toISOString() } } });
-      env.session?.setItem("demo_people_seen", user.id);
-    } catch {
-      // A reader cannot write; the list then misses them, as the club app's list misses unapproved users.
-    }
-  }
-
-  // ── Callers ───────────────────────────────────────────────────────────────
-
-  async function authUser() {
-    const answer = authUserOf(await me());
-    if (answer.authenticated && answer.user.role !== "pending") recordVisit(answer.user);
-    return answer;
-  }
+  const authUser = async (refresh = false) => authUserOf(await me(refresh));
 
   /** require_auth: a signed-in caller, else 401 (static/js/api.js then offers the sign-in). */
   async function requireUser() {
@@ -240,7 +178,7 @@ export function createApi(kitshn, env) {
 
   async function requireMember() {
     const user = await requireUser();
-    if (user.role === "pending") throw new HttpError(403, "This needs use on the demo site: ask its owner for a Wire on the kitshn map.");
+    if (user.role === "pending") throw new HttpError(403, "Your account needs approval before you can make changes.");
     return user;
   }
 
@@ -267,6 +205,7 @@ export function createApi(kitshn, env) {
   }
 
   async function fetchMeta(url) {
+    await requireMember();
     const answer = await worker("meta", { url });
     if (!answer?.ok) throw new HttpError(answer?.status ?? 502, answer?.error ?? "Could not read the album");
     return answer.meta;
@@ -303,7 +242,7 @@ export function createApi(kitshn, env) {
   };
 
   /** Creates a climber row (add_climber); a new person of an album can bring a face from /api/upload-face. */
-  async function addClimber({ name, location = [], skills = [], achievements = [], face = null }) {
+  async function addClimber({ name, location = [], skills = [], achievements = [], image = null }) {
     const clean = validateName(name);
     if (await crewByName(clean)) throw new HttpError(409, `A crew member named '${clean}' already exists`);
     const data = {
@@ -312,12 +251,31 @@ export function createApi(kitshn, env) {
       skills: cleanItems(skills, "Skill").map((each) => ({ name: each, learnedIn: null })),
       achievements: cleanItems(achievements, "Achievement").map((each) => ({ name: each, learnedIn: null })),
       tags: [],
-      imageUrl: face?.url ?? "",
-      uploadId: face?.id ?? null,
+      imageUrl: "",
+      uploadId: null,
     };
-    await add("crew", data, await rowId("crew", clean));
+    const face = image ? await uploadFace(image) : null;
+    if (face) Object.assign(data, { imageUrl: face.url, uploadId: face.id });
+    await add("crew", data, await rowId("crew", clean)).catch(async error => {
+      await deleteUpload(face?.id);
+      throw error;
+    });
     report({ type: "crew_member_added", name: clean, imageUrl: data.imageUrl });
     return clean;
+  }
+
+  // Validate the whole lesson list before any album, face or new crew member is saved.
+  async function validateLearned(items, crew, newNames) {
+    for (const item of items ?? []) {
+      const name = String(item.name ?? "").trim();
+      const skills = cleanItems(item.skills, "Skill");
+      const achievements = cleanItems(item.achievements, "Achievement");
+      if (!skills.length && !achievements.length) continue;
+      if (!crew.includes(name)) throw new HttpError(400, "Only the album crew can record a lesson.");
+      const row = await crewByName(name);
+      if (row) requireEditable(row);
+      else if (!newNames.has(name)) throw new HttpError(400, "Climber not found");
+    }
   }
 
   /** Records what existing crew members learned in an album (record_learned_items); returns what was new. */
@@ -353,7 +311,7 @@ export function createApi(kitshn, env) {
     for (const person of people ?? []) {
       const name = String(person.name ?? "").trim();
       if (!name || (await crewByName(name))) continue;
-      await addClimber({ ...person, name, face: person.temp_image_path ? (tempFaces.get(name) ?? null) : null });
+      await addClimber({ ...person, name, image: person.temp_image_path ? tempFaces.get(name) : null });
       tempFaces.delete(name);
       created.push(name);
     }
@@ -372,9 +330,9 @@ export function createApi(kitshn, env) {
 
   const routes = {
     // Auth (routes/auth.py). kitshn Access signs people in, so API tokens are not part of the demo.
-    "GET /api/auth/user": () => authUser().then((answer) => ok(answer)),
+    "GET /api/auth/user": () => authUser(true).then((answer) => ok(answer)),
     "GET /api/auth/status": async () => {
-      const { user } = await authUser();
+      const { user } = await authUser(true);
       return ok({ authenticated: user !== null, user_email: user?.email || null });
     },
     "GET /api/auth/tokens": async () => (await requireUser(), ok([])),
@@ -403,8 +361,7 @@ export function createApi(kitshn, env) {
       const name = validateName(body?.get?.("name"));
       if (await crewByName(name)) throw new HttpError(409, `A crew member named '${name}' already exists`);
       const image = fileOf(body, "image");
-      const face = image ? await uploadFace(image) : null;
-      await addClimber({ name, location: formJson(body, "location"), skills: formJson(body, "skills"), achievements: formJson(body, "achievements"), face });
+      await addClimber({ name, location: formJson(body, "location"), skills: formJson(body, "skills"), achievements: formJson(body, "achievements"), image });
       return ok({ success: true, message: "Crew member added successfully!", crew_name: name });
     },
     "POST /api/crew/edit": async ({ body }) => {
@@ -413,6 +370,7 @@ export function createApi(kitshn, env) {
       const name = validateName(body?.get?.("name"));
       const row = await crewByName(original);
       if (!row) throw new HttpError(404, `Crew member '${original}' not found`);
+      requireEditable(row);
       const renamed = original !== name;
       if (renamed && (await crewByName(name))) throw new HttpError(409, `A crew member named '${name}' already exists. Please choose a different name.`);
       const achievements = cleanItems(formJson(body, "achievements"), "Achievement");
@@ -449,7 +407,7 @@ export function createApi(kitshn, env) {
       const name = validateName(query.get("crew_name") ?? "");
       const row = await crewByName(name);
       if (!row) throw new HttpError(404, "Crew member not found");
-      await remove("crew", row.id);
+      await remove("crew", row);
       await deleteUpload(row.data.uploadId);
       await patchEach("albums", await rows("albums"), (album) => (album.data.crew?.includes(name) ? { crew: album.data.crew.filter((each) => each !== name) } : null));
       return ok({ success: true, message: `Crew member '${name}' deleted successfully!`, crew_name: name });
@@ -460,9 +418,7 @@ export function createApi(kitshn, env) {
       if (!file) throw new HttpError(400, "No file provided");
       if (!String(file.type).startsWith("image/")) throw new HttpError(400, "Please upload a valid image file");
       const name = validateName(body.get("person_name") ?? "");
-      const old = tempFaces.get(name);
-      tempFaces.set(name, await uploadFace(file));
-      if (old) await deleteUpload(old.id);
+      tempFaces.set(name, file);
       return ok({ success: true, message: "Image uploaded successfully", temp_path: `/images/temp/${name}`, person_name: name });
     },
 
@@ -495,6 +451,7 @@ export function createApi(kitshn, env) {
       const crew = (body.crew ?? []).map(validateName);
       const newNames = new Set((body.new_people ?? []).map((p) => String(p.name ?? "").trim()));
       for (const name of crew) if (!newNames.has(name) && !(await crewByName(name))) throw new HttpError(400, `Crew member '${name}' does not exist`);
+      await validateLearned(body.learned, crew, newNames);
       const meta = await fetchMeta(url);
       const created = await addNewPeople((body.new_people ?? []).filter((p) => crew.includes(p.name)));
       const location = String(body.location ?? "").trim() || null;
@@ -522,7 +479,10 @@ export function createApi(kitshn, env) {
       const row = await albumByUrl(url);
       if (!row) throw new HttpError(404, "Album not found");
       const newNames = new Set((body.new_people ?? []).map((p) => String(p.name ?? "").trim()));
-      const created = await addNewPeople(body.new_people);
+      requireEditable(row);
+      await validateLearned(body.learned, crew, newNames);
+      for (const name of crew) if (!newNames.has(name) && !(await crewByName(name))) throw new HttpError(400, "Climber not found");
+      const created = await addNewPeople((body.new_people ?? []).filter(person => crew.includes(person.name)));
       for (const name of crew) if (!(await crewByName(name))) throw new HttpError(400, `Crew member '${name}' does not exist`);
       await patch("albums", row, { crew });
       const learned = await applyLearned(url, body.learned, crew, newNames);
@@ -533,6 +493,7 @@ export function createApi(kitshn, env) {
       const url = validateAlbumUrl(body?.album_url);
       const row = await albumByUrl(url);
       if (!row) throw new HttpError(404, "Album not found");
+      requireEditable(row);
       const change = {};
       for (const key of ["title", "description"]) if (body[key] != null) change[key] = String(body[key]);
       if (body.date != null) Object.assign(change, { date: String(body.date), dateIso: parseAlbumDate(String(body.date), new Date(row.createdAt)) });
@@ -549,7 +510,7 @@ export function createApi(kitshn, env) {
       const url = validateAlbumUrl(query.get("album_url") ?? "");
       const row = await albumByUrl(url);
       if (!row) throw new HttpError(404, "Album not found");
-      await remove("albums", row.id);
+      await remove("albums", row);
       return ok({ success: true, message: `Album '${row.data.title || "Unknown Album"}' deleted successfully!`, album_url: url });
     },
 
@@ -636,7 +597,7 @@ export function createApi(kitshn, env) {
       if (albums.length && !forceClear && !target)
         throw new HttpError(409, { message: "Location has dependent albums. Choose force_clear or reassign_to.", blocked_by_albums: albums.length });
       const row = await locationByName(name);
-      if (row) await remove("locations", row.id);
+      if (row) await remove("locations", row);
       if (target) await ensureLocation(target);
       await patchEach("albums", albums, () => ({ location: target ?? "" }));
       return ok({ success: true, message: "Location deleted successfully", name, affected_albums: albums.length, reassigned_to: target });
@@ -665,12 +626,12 @@ export function createApi(kitshn, env) {
       await requireUser();
       const row = (await rows("memes")).find((each) => each.id === params.id);
       if (!row) throw new HttpError(404, "Meme not found");
-      await remove("memes", row.id);
+      await remove("memes", row);
       await deleteUpload(row.data.uploadId);
       return ok({ success: true, message: "Meme deleted successfully" });
     },
 
-    // User preferences (routes/users.py): a personal key of each member; a reader keeps them in this browser.
+    // User preferences (routes/users.py): a personal key of each member; pending accounts have no saved preferences.
     "GET /api/user/preferences": async () => {
       const user = await requireUser();
       return ok({ preferences: await preferences(user), user_id: user.id });
@@ -683,13 +644,13 @@ export function createApi(kitshn, env) {
     "POST /api/user/preferences/:key": async ({ params, body }) => {
       const user = await requireUser();
       if (body?.value == null) throw new HttpError(400, "Preference value is required");
-      await savePreference(user, params.key, body.value);
+      await savePreference(params.key, body.value);
       return ok({ success: true, message: `Preference '${params.key}' saved successfully`, preference_key: params.key, preference_value: body.value });
     },
     "DELETE /api/user/preferences/:key": async ({ params }) => {
       const user = await requireUser();
       const existed = params.key in (await preferences(user));
-      await savePreference(user, params.key, null);
+      await savePreference(params.key, null);
       return ok({ success: existed, message: `Preference '${params.key}' ${existed ? "deleted" : "not found"}`, preference_key: params.key });
     },
 
@@ -743,6 +704,7 @@ export function createApi(kitshn, env) {
       let errors = 0;
       for (const row of await rows("albums")) {
         try {
+          if (row.sample) continue;
           const meta = await fetchMeta(row.data.url);
           const fresh = { title: meta.title, description: meta.description, imageUrl: meta.imageUrl, date: meta.date, dateIso: meta.dateIso ?? null };
           if (Object.entries(fresh).every(([key, value]) => row.data[key] === value)) continue;
@@ -911,13 +873,13 @@ export function createApi(kitshn, env) {
   async function addToCatalog(kind, name) {
     const current = await catalog();
     if ((current[kind] ?? []).includes(name)) return;
-    await patchState({ catalog: { [kind]: [...(current[kind] ?? []), name] } });
+    await saveCatalog({ [kind]: [...(current[kind] ?? []), name] });
   }
 
   async function removeFromCatalog(kind, name) {
     const current = await catalog();
     if (!(current[kind] ?? []).includes(name)) return;
-    await patchState({ catalog: { [kind]: current[kind].filter((each) => each !== name) } });
+    await saveCatalog({ [kind]: current[kind].filter((each) => each !== name) });
   }
 
   async function addCatalog(kind, label, body) {
@@ -969,23 +931,23 @@ export function createApi(kitshn, env) {
     return ok({ success: true, message: "Announcement queued for every device", devices_notified: count, recipients: count, total_devices: count, filtered_by_preferences: 0 });
   }
 
-  /** The people of the club: who wrote their name into the state's `people`, the caller, and every row author. */
+  /** The people of the club: the caller and row authors. Do not publish a visitor directory. */
   async function peopleOf() {
-    const [{ user }, known, { albums, crew, memes, locations }] = await Promise.all([authUser(), readState("people"), all()]);
-    const ids = new Set([...Object.keys(known), ...(user ? [user.id] : [])]);
+    const [{ user }, { albums, crew, memes, locations }] = await Promise.all([authUser(), all()]);
+    const ids = new Set([user.id]);
     for (const row of [...albums, ...crew, ...memes, ...locations]) if (row.createdBy) ids.add(row.createdBy);
     return [...ids].map((id) => {
       const role = id === user?.id ? user.role : "user";
       const count = (list) => list.filter((row) => row.createdBy === id).length;
-      const name = id === user?.id ? user.name : (known[id]?.name ?? "Club member");
+      const name = id === user?.id ? user.name : "Club member";
       return {
         id,
         email: name.includes("@") ? name : "",
         name,
         picture: `/api/profile-picture/${encodeURIComponent(id)}`,
         role,
-        created_at: known[id]?.lastSeen ?? null,
-        last_login: known[id]?.lastSeen ?? null,
+        created_at: null,
+        last_login: null,
         albums_created: count(albums),
         crew_members_created: count(crew),
         memes_created: count(memes),
@@ -1009,32 +971,12 @@ export function createApi(kitshn, env) {
     ].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
   }
 
-  /**
-   * The personal key `preferences`. A missing key answers 404, which the browser logs as an error, so the first read
-   * of a device is an empty patch: it creates the key or answers the one that another device wrote.
-   */
   async function preferences(user) {
-    if (user.role === "pending") return readLocal(`demo_preferences_${user.id}`);
-    const key = kitshn.kv("preferences", { scope: "me" });
-    const flag = `demo_preferences_key_${user.id}`;
-    try {
-      if (env.storage?.getItem(flag)) return (await key.get()).value ?? {};
-      const entry = await key.patch({});
-      env.storage?.setItem(flag, "1");
-      return entry?.value ?? {};
-    } catch {
-      return {};
-    }
+    if (user.role === "pending") return {};
+    return (await kitshn.kv("preferences", { scope: "me" }).get()).value ?? {};
   }
 
-  async function savePreference(user, key, value) {
-    if (user.role === "pending") {
-      const local = readLocal(`demo_preferences_${user.id}`);
-      if (value === null) delete local[key];
-      else local[key] = value;
-      env.storage?.setItem(`demo_preferences_${user.id}`, JSON.stringify(local));
-      return;
-    }
+  async function savePreference(key, value) {
     try {
       await kitshn.kv("preferences", { scope: "me" }).patch({ [key]: value });
     } catch (error) {
@@ -1050,12 +992,13 @@ export function createApi(kitshn, env) {
     }
   }
 
-  const devices = () => readLocal("demo_push_devices_v1");
+  const deviceKey = () => `demo_push_devices_${identity.principalId}`;
+  const devices = () => readLocal(deviceKey());
   function saveDevice(id, device) {
     const list = devices();
     if (device) list[id] = device;
     else delete list[id];
-    env.storage?.setItem("demo_push_devices_v1", JSON.stringify(list));
+    env.storage?.setItem(deviceKey(), JSON.stringify(list));
   }
 
   /** The device of this browser while its push subscription is still the one it registered. */
@@ -1063,7 +1006,7 @@ export function createApi(kitshn, env) {
     const device = devices()[id];
     if (!device) return null;
     const current = await env.push?.subscription?.().catch(() => null);
-    if (current && current.endpoint !== device.endpoint) return null;
+    if (env.push && current?.endpoint !== device.endpoint) return null;
     return device;
   }
 
@@ -1104,6 +1047,7 @@ export function createApi(kitshn, env) {
     const found = match(method, url.pathname);
     if (!found) return ok({ detail: "Not Found" }, 404);
     try {
+      if (method !== "GET" || url.pathname.startsWith("/api/notifications/")) await requireMember();
       return await found.run({ params: found.params, query: url.searchParams, headers, body });
     } catch (error) {
       const http = error instanceof HttpError ? error : httpErrorOf(error);

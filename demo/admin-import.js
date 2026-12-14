@@ -1,5 +1,4 @@
-// The demo's own card on the Admin page: import the export folder of scripts/demo_export.py. demo/build-site.mjs adds
-// this module to /admin only; it puts one more `action-card` next to the club app's Album Metadata and Export cards.
+// Legacy private site only. The public demo never ships the club import tool.
 import kitshn from "/_kitshn/sdk.js";
 import { rowsFromExport } from "/demo/shim/model.js";
 

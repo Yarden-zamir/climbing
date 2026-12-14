@@ -166,38 +166,55 @@ describe("push", () => {
       badge: "/static/favicon/favicon-32x32.png",
       tag: "album_created:https://photos.app.goo.gl/abc",
       requireInteraction: false,
-      data: { url: "/?album=https%3A%2F%2Fphotos.app.goo.gl%2Fabc" },
+      data: { url: "/albums?album=https%3A%2F%2Fphotos.app.goo.gl%2Fabc" },
     });
   });
 
   it("deletes a device whose push service says it is gone, and skips one that opted out", async () => {
-    await subscribe("https://push.example.com/gone");
-    await subscribe("https://push.example.com/kept");
-    await subscribe("https://push.example.com/quiet", { meme_uploaded: false });
+    await subscribe("https://fcm.googleapis.com/gone");
+    await subscribe("https://fcm.googleapis.com/kept");
+    await subscribe("https://fcm.googleapis.com/quiet", { meme_uploaded: false });
     const { sent, fetcher } = pushService((endpoint) => (endpoint.endsWith("/gone") ? 410 : 201));
     const answer = await handle(post("/push/send", envelope("notify", { type: "meme_uploaded", memeId: "m1" })), testEnv, fetcher);
     expect(await answer.json()).toEqual({ sent: 1, failed: 0, removed: 1, skipped: 1 });
-    expect(sent.map((each) => each.endpoint).sort()).toEqual(["https://push.example.com/gone", "https://push.example.com/kept"]);
+    expect(sent.map((each) => each.endpoint).sort()).toEqual(["https://fcm.googleapis.com/gone", "https://fcm.googleapis.com/kept"]);
     const status = async (endpoint: string) =>
       (await (await handle(post("/push", envelope("push", { action: "status", endpoint })), testEnv, noFetch)).json()) as { subscribed: boolean };
-    expect((await status("https://push.example.com/gone")).subscribed).toBe(false);
-    expect((await status("https://push.example.com/kept")).subscribed).toBe(true);
+    expect((await status("https://fcm.googleapis.com/gone")).subscribed).toBe(false);
+    expect((await status("https://fcm.googleapis.com/kept")).subscribed).toBe(true);
   });
 
   it("takes the creator from kitshn's envelope, never from the page", async () => {
-    const device = await subscribe("https://push.example.com/a");
+    const device = await subscribe("https://fcm.googleapis.com/a");
     const { sent, fetcher } = pushService(() => 201);
     await handle(post("/push/send", envelope("notify", { type: "meme_uploaded", memeId: "m1", creator: "Mallory" }, null)), testEnv, fetcher);
     expect(await decrypt(sent[0]!.body, device)).toMatchObject({ body: "Someone shared a new climbing meme" });
   });
 
   it("sends an announcement on the broadcast route to devices that want system announcements", async () => {
-    const device = await subscribe("https://push.example.com/a");
-    await subscribe("https://push.example.com/b", { system_announcements: false });
+    const device = await subscribe("https://fcm.googleapis.com/a");
+    await subscribe("https://fcm.googleapis.com/b", { system_announcements: false });
     const { sent, fetcher } = pushService(() => 201);
     const answer = await handle(post("/push/broadcast", envelope("broadcast", { title: "Gym closed", body: "Back on Monday" })), testEnv, fetcher);
     expect(await answer.json()).toEqual({ sent: 1, failed: 0, removed: 0, skipped: 1 });
     expect(await decrypt(sent[0]!.body, device)).toMatchObject({ title: "Gym closed", body: "Back on Monday", data: { url: "/" } });
+  });
+
+  it("isolates devices by site and owner", async () => {
+    const endpoint = "https://fcm.googleapis.com/solo";
+    await subscribe(endpoint);
+    const { sent, fetcher } = pushService(() => 201);
+    const other = "app-climbing-999493699-demo-prod";
+    const event = envelope("notify", { type: "meme_uploaded", memeId: "m2" });
+    await handle(post("/push/send", { ...event, cardId: other }), testEnv, fetcher);
+    expect(sent).toEqual([]);
+    const remove = envelope("push", { action: "unsubscribe", endpoint });
+    for (const payload of [{ ...remove, cardId: other }, { ...remove, actor: { ...remove.actor, principalId: "other" } }]) {
+      const result = await handle(post("/push", payload), testEnv, noFetch);
+      expect(await result.json()).toEqual({ ok: true, removed: false });
+    }
+    await handle(post("/push/send", event), testEnv, fetcher);
+    expect(sent.map(x => x.endpoint)).toEqual([endpoint]);
   });
 
   it("refuses unknown events and bad subscriptions", async () => {

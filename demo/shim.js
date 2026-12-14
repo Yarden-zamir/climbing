@@ -9,7 +9,6 @@
 // (globalThis.__demoShim) and then patches nothing.
 (function () {
   "use strict";
-  var INDEX_KEY = "demo_image_index_v1";
   var AUTH_KEY = "auth_user_cache_v1";
   var BROKEN = "data:image/gif;base64,"; // fails to decode, so the page's own onerror fallback runs, with no request
   var API_ROUTES = ["/get-meta"];
@@ -17,12 +16,6 @@
   var hasWindow = typeof window !== "undefined" && typeof document !== "undefined";
 
   var index = { climbers: {}, memes: {} };
-  if (hasWindow) {
-    try {
-      index = Object.assign(index, JSON.parse(localStorage.getItem(INDEX_KEY) || "{}"));
-    } catch (_) {}
-  }
-
   /** sizedImage of demo/shim/model.js (a classic script cannot import it). */
   function sizedImage(url, size) {
     if (typeof url !== "string" || url.indexOf("googleusercontent.com") === -1) return url || "";
@@ -244,29 +237,20 @@
     },
   };
 
-  function onImages(next) {
-    index = next;
-    try {
-      localStorage.setItem(INDEX_KEY, JSON.stringify(next));
-    } catch (_) {}
-  }
+  // Keep member upload URLs in memory only. Recheck identity after a back/forward cache restore.
+  window.addEventListener("pageshow", function (event) { if (event.persisted) location.reload(); });
+  window.addEventListener("storage", function (event) {
+    if (event.key === AUTH_KEY && !event.newValue) location.reload();
+  });
 
-  // static/js/api.js refreshes a list when the service worker says it changed; a live row event of someone else says so.
-  function onListsChanged(paths) {
-    if (!("serviceWorker" in navigator)) return;
-    paths.forEach(function (path) {
-      navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "CONTENT_UPDATED", url: origin + path } }));
-    });
-  }
-
-  var api = Promise.all([import("/_kitshn/sdk.js"), import("/demo/shim/api.js")]).then(function (modules) {
+  var api = Promise.all([import("/_kitshn/sdk.js"), import("/demo/shim/api.js"), import("/demo/shim/sample.js")]).then(function (modules) {
     return modules[1].createApi(modules[0].default, {
       storage: localStorage,
-      session: sessionStorage,
       shrinkFace: shrinkFace,
       push: push,
-      onImages: onImages,
-      onListsChanged: onListsChanged,
+      samples: modules[2].samples,
+      onImages: function (next) { index = next; },
+      onIdentityChanged: function () { location.reload(); },
     });
   });
   window.__demoApi = api;

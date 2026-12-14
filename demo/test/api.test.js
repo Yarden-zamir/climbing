@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createApi } from "../shim/api.js";
+import { samples } from "../shim/sample.js";
 import { rowId } from "../shim/model.js";
 import { createSite, sdkOf } from "./fake-kitshn.js";
 
@@ -10,7 +11,7 @@ const META = { title: "Crag day", description: "Fun", imageUrl: "https://lh3.goo
 const delivered = (body) => ({ status: "delivered", upstreamStatus: 200, body: JSON.stringify(body) });
 
 /** A site seeded as app-climbing-999493699-demo-prod: rows of the importer (the admin) in the live row shape. */
-function setup(me = ADMIN) {
+function setup(me = ADMIN, fixtures) {
   const row = (id, data) => ({ id, data, createdBy: "p-admin" });
   const site = createSite({
     me,
@@ -29,10 +30,10 @@ function setup(me = ADMIN) {
     },
   });
   const storage = new Map();
-  const changed = [];
+  let time = NOW;
   const env = {
-    onListsChanged: (paths) => changed.push(...paths),
-    now: () => NOW,
+    samples: fixtures,
+    now: () => time,
     storage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
     session: { getItem: () => null, setItem: () => {} },
     shrinkFace: async (file) => new File([file], "face.webp", { type: "image/webp" }),
@@ -42,7 +43,7 @@ function setup(me = ADMIN) {
     const answer = await api.handle({ method, url: new URL(path, "https://demo.example"), headers: new Headers(headers), body });
     return { status: answer.status, body: answer.body, headers: answer.headers };
   };
-  return { site, call, changed };
+  return { site, call, advance: ms => time += ms };
 }
 
 const form = (fields) => {
@@ -53,11 +54,34 @@ const form = (fields) => {
 const png = () => new File([new Uint8Array([137, 80, 78, 71])], "face.png", { type: "image/png" });
 
 describe("auth", () => {
-  it("answers /api/auth/user from kitshn.me and records the member for the Admin page", async () => {
-    const { site, call } = setup(MEMBER);
-    expect((await call("GET", "/api/auth/user")).body).toMatchObject({ authenticated: true, user: { id: "p-bo", name: "Bo Cohen", role: "user" } });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(site.kvGet("state", "state").value).toMatchObject({ people: { "p-bo": { name: "Bo Cohen" } } });
+  it("reads approval and revocation on the next auth check, without a visitor directory or preference writes", async () => {
+    const me = { ...MEMBER, canUse: false };
+    const { site, call } = setup(me, samples);
+    expect((await call("GET", "/api/auth/user")).body.user.role).toBe("pending");
+    expect((await call("GET", "/api/crew")).body).toHaveLength(samples.crew.length);
+    expect((await call("POST", "/api/locations", { name: "Elsewhere" })).status).toBe(403);
+    expect((await call("GET", "/api/notifications/vapid-public-key")).status).toBe(403);
+    me.canUse = true;
+    expect((await call("GET", "/api/auth/user")).body.user.role).toBe("user");
+    expect((await call("GET", "/api/crew")).body).toHaveLength(samples.crew.length + 1);
+    await call("GET", "/api/user/preferences");
+    expect(site.kvGet("preferences", "me").version).toBe(0);
+    expect(site.kvGet("state", "state").version).toBe(0);
+    Object.assign(me, { signedIn: false, principalId: null, canUse: false });
+    expect((await call("GET", "/api/auth/user")).body.authenticated).toBe(false);
+    expect((await call("GET", "/api/crew")).body).toHaveLength(samples.crew.length);
+    expect(site.calls).toEqual([]);
+  });
+
+  it("serves only built-in samples to guests and keeps sample entries read-only", async () => {
+    const guest = setup({ signedIn: false }, samples);
+    for (const [path, name] of [["crew", "crew"], ["albums/enriched", "albums"], ["locations", "locations"], ["memes", "memes"]])
+      expect((await guest.call("GET", "/api/" + path)).body).toHaveLength(samples[name].length);
+    const { site, call } = setup(MEMBER, samples);
+    expect((await call("DELETE", "/api/memes/" + samples.memes[0].id)).status).toBe(403);
+    const name = samples.crew[0].data.name;
+    expect((await call("POST", "/api/crew/edit", form({ original_name: name, name, image: png() }))).status).toBe(403);
+    expect(site.uploads.size).toBe(0);
   });
 
   it("answers 401 to a write of a signed-out visitor, so static/js/api.js offers the sign-in", async () => {
@@ -116,6 +140,20 @@ describe("albums", () => {
     expect((await call("GET", `/api/albums/validate-url?url=${encodeURIComponent("https://photos.app.goo.gl/a1")}`)).body).toEqual({ valid: true, exists: true, title: "Old day" });
     expect((await call("GET", `/api/albums/validate-url?url=${encodeURIComponent("https://photos.app.goo.gl/new1")}`)).body).toEqual({ valid: true, exists: false, title: "Crag day", description: "Fun", imageUrl: META.imageUrl });
     expect((await call("GET", `/get-meta?url=${encodeURIComponent("https://photos.app.goo.gl/new1")}`)).body).toMatchObject({ title: "Crag day", imageUrl: META.imageUrl, date: META.date });
+  });
+
+  it("refuses a lesson on a sample before it creates the album, crew, location or face", async () => {
+    const { call, site } = setup(MEMBER, samples);
+    const name = samples.crew[0].data.name;
+    await call("POST", "/api/upload-face", form({ file: png(), person_name: "Dana" }));
+    const answer = await call("POST", "/api/albums/submit", {
+      url: META.url, location: "New wall", crew: [name, "Dana"], new_people: [{ name: "Dana", temp_image_path: "/images/temp/Dana" }],
+      learned: [{ name, skills: ["Test skill"] }],
+    });
+    expect(answer.status).toBe(403);
+    expect(site.calls).toEqual([]);
+    expect(site.uploads.size).toBe(0);
+    for (const collection of ["crew", "locations", "albums"]) expect(site.list(collection).rows).toHaveLength(1);
   });
 
   it("adds an album with a new person, their face and what the crew learned", async () => {
@@ -179,15 +217,15 @@ describe("locations", () => {
   });
 });
 
-describe("live rows", () => {
-  it("applies someone else's change at once and tells the page to refresh, but not for its own writes", async () => {
-    const { site, call, changed } = setup();
+describe("row cache", () => {
+  it("reads its own changes immediately and picks up other member edits on expiry", async () => {
+    const { site, call, advance } = setup();
     await call("GET", "/api/crew");
     await call("POST", "/api/crew/add-skills", { crew_name: "Ari", skills: ["Rappel"] });
-    expect(changed).toEqual([]);
+    expect((await call("GET", "/api/crew")).body[0].skills).toContain("Rappel");
     site.patch("crew", "crew-1", { tags: ["route setter"] });
-    expect(changed).toEqual(["/api/crew", "/api/albums/enriched"]);
-    expect((await call("GET", "/api/crew")).body[0]).toMatchObject({ tags: ["route setter"], skills: ["Lead", "Belay", "Rappel"] });
+    advance(5001);
+    expect((await call("GET", "/api/crew")).body[0].tags).toEqual(["route setter"]);
   });
 });
 
