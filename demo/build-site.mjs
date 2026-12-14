@@ -50,22 +50,41 @@ export function versionAssets(html, versionOf) {
 export const dropApiPreloads = (html) => html.replace(/[ \t]*<link rel="preload" href="\/api\/[^"]*"[^>]*>\n?/g, "");
 
 export function addPageScripts(html, file) {
+  if (file === "admin.html" || file === "admin-notifications.html") {
+    const heading = file === "admin.html" ? "Notification Statistics & Health</h4>" : "Notification Admin Dashboard</h1>";
+    html = html.replace(heading, "$&<p>Device counts cover this browser only. The demo keeps no delivery history.</p>");
+  }
   if (file === "admin.html") {
+    // The site exposes row authors, without their live roles. Offer explicit recipients only.
+    html = html.replace("Total Users", "Current account and authors")
+      .replace("User Management", "Current account and authors · Manage access in Kitshn")
+      .replace("Normally runs once daily.", "Only saved albums count.")
+      .replace("Database Export", "Demo export")
+      .replace("Export Database", "Export JSON")
+      .replace("Download a complete DuckDB snapshot of the database (climbers, albums, locations, users, images, devices).",
+        "Download saved crew, albums, locations and meme details as JSON. This excludes files, requests, accounts and devices.")
+      .replace('<option value="admins">Admins Only</option>', "")
+      .replace('<option value="users">Regular Users Only</option>', "")
+      .replace("Send notifications to all users or manage user notification settings",
+        "Send a text announcement to all subscribers or selected authors. Each device controls its own preferences.");
     html = html.replace('<div id="dashboard" class="admin-section active">', `$&
-      <section id="requests" hidden><h2>Join requests</h2><p role="status"></p><ul></ul></section>`);
+      <section id="requests" hidden><h2>Join requests</h2><p role="status"></p><button id="clear-invalid" hidden></button><ul></ul></section>`);
   }
   if (file === "privacy.html") {
+    html = html
+      .replace(/<meta name="description"[^>]*>/, '<meta name="description" content="Club demo privacy. Guests see fictional examples. Only approved members can see posts and uploads.">')
+      .replace(/<title>.*<\/title>/, "<title>Club demo privacy</title>");
     html = html.replace(/<!-- Privacy Link -->[\s\S]*?<\/a>/, "").replace('<script src="/static/js/pages/privacy.js"></script>', "");
     html = html.replace(/<main>[\s\S]*?<\/footer>/, `<main class="demo-access">
         <h1>Demo privacy</h1>
         <p>Visitors see fictional climbers, albums, memes and locations. Do not use the sample map for navigation.</p>
-        <p>Only the site owner sees your request email. The owner reviews requests in Kitshn. Cloudflare Access handles sign-in.</p>
+        <p>Demo administrators review your request email. The owner grants access in Kitshn. Cloudflare Access handles sign-in.</p>
         <p>Approved members can see each other’s posts, files and member identifiers. Use test content only. Shared album links can grant access outside the demo.</p>
-        <p>Notifications are optional. Sign out to stop them on this device.</p>
+        <p>Notifications are optional. This device needs an active member session to display new messages. Sign out to unsubscribe.</p>
         <a href="/">Back to the crew</a>
       </main>`);
   }
-  if (file === "crew.html")
+  if (["crew.html", "albums.html", "locations.html", "memes.html", "index.html"].includes(file))
     html = html.replace("</nav>", `</nav>
       <aside class="demo-banner"><span>Club demo · Explore a sample crew</span><a href="/join">Join the demo</a></aside>`);
   return html.replace("</head>", '<link rel="stylesheet" href="/demo/access.css"><script type="module" src="/demo/access.js"></script></head>');
@@ -95,15 +114,17 @@ function handoverPage(title, script, text) {
 `;
 }
 
-const login = handoverPage("Club demo", true, `<p>Approved members can sign in with Cloudflare Access and return to the demo.</p>
-    <button id="sign-in">Sign in</button>
+const login = handoverPage("Club demo", true, `<p role="status"></p>
+    <button id="change-email" hidden>Use another email</button>
     <form>
-      <h2>New here?</h2>
-      <p>Request access to add your own test content. Only the demo owner can read your request.</p>
+      <h2>Request access</h2>
+      <p>Ask the owner to let you add test content. Only demo administrators can read your request.</p>
       <label>Email for sign-in<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
       <button>Request access</button>
     </form>
-    <p role="status"></p>`);
+    <h2>Already approved?</h2>
+    <p>Use your approved email to return to the demo. Cloudflare Access blocks other addresses.</p>
+    <button id="sign-in">Sign in with Cloudflare Access</button>`);
 const AUTH_PAGES = {
   "auth/login/index.html": login,
   "join/index.html": login,
@@ -135,6 +156,62 @@ export async function build(out = DIST) {
   const demoAuth = auth.replace(marker, () => adapter + "\n" + marker)
     .replace("encodeURIComponent(page)", "encodeURIComponent(page + location.hash)");
   await write("static/js/auth.js", demoAuth);
+  // Adapt only the public build. Fail if the club changes a control this adapter depends on.
+  async function adapt(file, changes) {
+    let source = await readFile(join(staticDir, "js", file), "utf8");
+    for (const [marker, replacement] of changes) {
+      const changed = source.replace(marker, replacement);
+      if (changed === source) throw new Error(`Check the demo adapter for ${file}: ${marker}`);
+      source = changed;
+    }
+    await write("static/js/" + file, source);
+  }
+  await adapt("admin.js", [
+    ["climbing-backup.duckdb", "climbing-demo.json"],
+    ["Export Database", "Export JSON"],
+    ["Database backup downloaded!", "Demo JSON downloaded."],
+    [/<small>A complete DuckDB snapshot[^\n]+/, "<small>This file contains saved demo records only.</small>"],
+    ["fetch('/api/skills')", "fetch('/api/skills?saved=1')"],
+    ["fetch('/api/achievements')", "fetch('/api/achievements?saved=1')"],
+    [/\$\{user.name\} \(\$\{user.email\}\)<\/option>/g, "${user.name} (${user.id})</option>"],
+    ["// Show/hide specific users dropdown based on target selection", "if (form.dataset.bound) return; form.dataset.bound = 'true';"],
+    ["window.location.href = '/auth/login';", "window.location.replace('/auth/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash));"],
+    ["stats.resources.crew_members.unowned;", "stats.resources.crew_members.unowned + stats.resources.locations.unowned;"],
+  ]);
+  await adapt("pages/admin-notifications.js", [
+    ["`Broadcast sent to ${result.recipients} device(s)`", "result.message"],
+    ["all ${statsData?.device_subscriptions?.total || 0} subscribers?", "all subscribers who allow announcements?"],
+  ]);
+  await adapt("pages/admin.js", [
+    ["`${reliabilityData.reliability_percentage.toFixed(1)}%`", 'reliabilityData.reliability_percentage === null ? "n/a" : $&'],
+  ]);
+  await adapt("pages/crew.js", [
+    ['<span class="skill-add-badge"', '<span ${c.readOnly ? "hidden" : ""} class="skill-add-badge"'],
+    ["// Show edit FAB with animation", "if (!selectedCrewMember || selectedCrewMember.readOnly) { editCrewFab.style.display = 'none'; return; }"],
+    ["if (!member) return;\n                if (!window.authManager.requireAuth", "if (!member || member.readOnly) return;\n                if (!window.authManager.requireAuth"],
+  ]);
+  await adapt("pages/albums.js", [
+    ["attachToChip(option, name) {", "$&\n            if (getCrewData().some(person => person.name === name && person.readOnly)) return;"],
+    ["card.classList.add('edit-mode');", "if (card.albumMeta?.readOnly) return;\n                $&"],
+    ["if (albumUrl && albumMeta) {", "if (albumUrl && albumMeta && !albumMeta.readOnly) {"],
+    // A single authorized edit owns the location change. No parallel POST can create a stray location.
+    [/\/\/ Ensure location exists[^]*?fetch\('\/api\/albums\/edit-metadata'[^]*?\.catch\(\(\) => \{\}\);/, "requestPayload.location = newLoc;"],
+  ]);
+  await adapt("albums.js", [
+    ["card.albumMeta = meta;", "$&\n    card.dataset.readOnly = String(!!meta.readOnly);"],
+  ]);
+  await adapt("locations.js", [
+    ["owners: Array.isArray(l.owners)", "readOnly: l.readOnly,\n        $&"],
+    ['section._initMap = function initLeaflet() {', '$&\n      if (!window.L) { mapDiv.style.display = "none"; return; }'],
+    ["      initOverviewMap();", '      if (window.L) initOverviewMap(); else document.getElementById("locations-overview").style.display = "none";'],
+    ["    mapCol.appendChild(navRow);\n    body.appendChild(mapCol);", '    if (!loc.readOnly) mapCol.appendChild(navRow);\n    body.appendChild(mapCol);'],
+    [/disabled>Sign in to add/g, 'data-action="add-location">Sign in to add'],
+    [/function isLocation(Editable|Deletable)ByCurrentUser\(loc\) \{/g, "$&\n    if (loc.readOnly) return false;"],
+  ]);
+  await adapt("memes.js", [
+    ["\n\tcanDeleteMeme(meme) {", "$&\n\t\tif (meme.readOnly) return false;"],
+    ["this.masonry = new Masonry", "if (!window.Masonry) return;\n                $&"],
+  ]);
   // The club checks the key before its lazy load. Keep the registration check, then load the key on opt-in.
   const notifications = await readFile(join(staticDir, "js/notifications.js"), "utf8");
   await write("static/js/notifications.js", notifications

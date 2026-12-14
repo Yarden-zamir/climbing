@@ -5,7 +5,6 @@ import type { Fetcher } from "../src/meta.ts";
 import { vapidKeys } from "../src/push.ts";
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-const b64url = (bytes: Uint8Array) => b64(bytes).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 const fromB64url = (text: string) =>
   Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - (text.length % 4)) % 4)), (c) =>
     c.charCodeAt(0),
@@ -28,7 +27,7 @@ async function browser(endpoint: string) {
     pair,
     publicRaw,
     auth,
-    subscription: { endpoint, expirationTime: null, keys: { p256dh: b64url(publicRaw), auth: b64url(auth) } },
+    subscription: { endpoint, expirationTime: null, keys: { p256dh: b64(publicRaw), auth: b64(auth) } },
   };
 }
 
@@ -111,6 +110,17 @@ describe("push", () => {
     return device;
   }
 
+  async function receipt(request: Sent, device: Awaited<ReturnType<typeof browser>>) {
+    const data = await decrypt(request.body, device);
+    expect(data).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    return envelope("push", { action: "details", endpoint: request.endpoint, ...data as { id: string } });
+  }
+
+  async function details(body: unknown) {
+    const answer = await handle(post("/push", body), testEnv, noFetch);
+    return await answer.json() as { ok: boolean; notification?: unknown };
+  }
+
   it("hands out the public key that matches the private PEM key", async () => {
     const answer = await handle(post("/push", envelope("push", { action: "key" })), testEnv, noFetch);
     const { publicKey } = (await answer.json()) as { publicKey: string };
@@ -159,15 +169,47 @@ describe("push", () => {
       await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, verifyKey, fromB64url(signature), bytes(`${header}.${claims}`)),
     ).toBe(true);
 
-    expect(await decrypt(request!.body, device)).toEqual({
+    const message = await receipt(request!, device);
+    expect((await details(message)).notification).toEqual({
       title: "🧗‍♂️ New Album: Crag day",
       body: "Dana added an album with Ari, Bo, Cy and 1 more",
-      icon: "https://lh3.googleusercontent.com/pw/abc=s256-rw",
+      icon: "/static/favicon/android-chrome-192x192.png",
       badge: "/static/favicon/favicon-32x32.png",
-      tag: "album_created:https://photos.app.goo.gl/abc",
+      tag: expect.stringMatching(/^[0-9a-f-]{36}$/),
       requireInteraction: false,
       data: { url: "/albums?album=https%3A%2F%2Fphotos.app.goo.gl%2Fabc" },
     });
+  });
+
+  it("checks the site, subscriber and active device before it returns any details", async () => {
+    const device = await subscribe("https://fcm.googleapis.com/a");
+    const { sent, fetcher } = pushService(() => 201);
+    await handle(post("/push/send", envelope("notify", {
+      type: "crew_member_added", name: "Ari", imageUrl: "/_kitshn/uploads/private",
+    })), testEnv, fetcher);
+    const message = await receipt(sent[0]!, device);
+    expect((await details(message)).notification).toMatchObject({ icon: "/static/favicon/android-chrome-192x192.png" });
+    for (const change of [
+      { actor: { ...message.actor, principalId: null } },
+      { actor: { ...message.actor, principalId: "someone-else" } },
+      { hook: "notify" },
+      { cardId: "app-climbing-999493699-demo-prod" },
+    ]) expect(await details({ ...message, ...change })).toEqual({ ok: false, error: expect.any(String) });
+    await handle(post("/push", envelope("push", { action: "unsubscribe", endpoint: device.subscription.endpoint })), testEnv, noFetch);
+    expect(await details(message)).toEqual({ ok: false, error: "Notification unavailable." });
+  });
+
+  it("refuses an expired receipt even while the record is still in KV", async () => {
+    const device = await subscribe("https://fcm.googleapis.com/a");
+    const { sent, fetcher } = pushService(() => 201);
+    await handle(post("/push/send", envelope("notify", { type: "meme_uploaded", memeId: "m1" })), testEnv, fetcher);
+    const message = await receipt(sent[0]!, device);
+    const kv = testEnv.PUSH_DEVICES;
+    const [key] = (await kv.list({ prefix: "site:climbing-demo:notice:" })).keys;
+    expect(key!.expiration).toBeGreaterThan(Date.now() / 1000);
+    const notice = await kv.get<Record<string, unknown>>(key!.name, "json");
+    await kv.put(key!.name, JSON.stringify({ ...notice, expires: Date.now() - 1 }));
+    expect(await details(message)).toEqual({ ok: false, error: "Notification unavailable." });
   });
 
   it("deletes a device whose push service says it is gone, and skips one that opted out", async () => {
@@ -188,7 +230,7 @@ describe("push", () => {
     const device = await subscribe("https://fcm.googleapis.com/a");
     const { sent, fetcher } = pushService(() => 201);
     await handle(post("/push/send", envelope("notify", { type: "meme_uploaded", memeId: "m1", creator: "Mallory" }, null)), testEnv, fetcher);
-    expect(await decrypt(sent[0]!.body, device)).toMatchObject({ body: "Someone shared a new climbing meme" });
+    expect((await details(await receipt(sent[0]!, device))).notification).toMatchObject({ body: "Someone shared a new climbing meme" });
   });
 
   it("sends an announcement on the broadcast route to devices that want system announcements", async () => {
@@ -197,7 +239,34 @@ describe("push", () => {
     const { sent, fetcher } = pushService(() => 201);
     const answer = await handle(post("/push/broadcast", envelope("broadcast", { title: "Gym closed", body: "Back on Monday" })), testEnv, fetcher);
     expect(await answer.json()).toEqual({ sent: 1, failed: 0, removed: 0, skipped: 1 });
-    expect(await decrypt(sent[0]!.body, device)).toMatchObject({ title: "Gym closed", body: "Back on Monday", data: { url: "/" } });
+    expect((await details(await receipt(sent[0]!, device))).notification).toMatchObject({ title: "Gym closed", body: "Back on Monday", data: { url: "/" } });
+  });
+
+  it("never widens an explicit recipient list to every subscriber", async () => {
+    await subscribe("https://fcm.googleapis.com/a");
+    const { sent, fetcher } = pushService(() => 201);
+    for (const recipients of [[], ["member-other"], null]) {
+      const body = envelope("broadcast", { title: "News", body: "Members", recipients });
+      await handle(post("/push/broadcast", body), testEnv, fetcher);
+    }
+    expect(sent).toHaveLength(0);
+    const body = envelope("broadcast", { title: "News", body: "Members", recipients: ["member-dana"] });
+    await handle(post("/push/broadcast", body), testEnv, fetcher);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("leaves the private site's device namespace and installed push format intact", async () => {
+    const cardId = "app-climbing-999493699-demo-prod";
+    const device = await browser("https://fcm.googleapis.com/legacy");
+    const registration = envelope("push", { action: "subscribe", subscription: device.subscription, deviceId: "legacy-browser" });
+    await handle(post("/push", { ...registration, cardId }), testEnv, noFetch);
+    expect((await testEnv.PUSH_DEVICES.list({ prefix: "device:" })).keys).toHaveLength(1);
+    const { sent, fetcher } = pushService(() => 201);
+    const event = envelope("notify", { type: "meme_uploaded", memeId: "legacy" });
+    await handle(post("/push/send", event), testEnv, fetcher);
+    expect(sent).toHaveLength(0);
+    await handle(post("/push/send", { ...event, cardId }), testEnv, fetcher);
+    expect(await decrypt(sent[0]!.body, device)).toMatchObject({ data: { url: "/memes/", meme_id: "legacy" } });
   });
 
   it("isolates devices by site and owner", async () => {
@@ -235,6 +304,16 @@ describe("handle", () => {
     expect((await handle(new Request("https://x/get-meta"), { PUSH_DEVICES: kv }, noFetch)).status).toBe(405);
     expect((await handle(post("/get-meta", { url: "https://photos.app.goo.gl/x" }), { PUSH_DEVICES: kv }, noFetch)).status).toBe(400);
     expect((await handle(post("/nope", envelope("x", {})), { PUSH_DEVICES: kv }, noFetch)).status).toBe(404);
+  });
+
+  it("returns complete metadata JSON within the 2048-character hook reply limit", async () => {
+    const kv = (env as unknown as Env).PUSH_DEVICES;
+    const request = post("/get-meta", envelope("meta", { url: "https://photos.app.goo.gl/a" }));
+    const response = await handle(request, { PUSH_DEVICES: kv }, async () =>
+      new Response(`<title>Day out</title><meta property="og:description" content="${"fun".repeat(1000)}">`));
+    const text = await response.text();
+    expect(text.length).toBeLessThanOrEqual(2048);
+    expect(JSON.parse(text)).toMatchObject({ ok: true, meta: { title: "Day out", description: "fun".repeat(1000).slice(0, 200) } });
   });
 
   it("answers /get-meta refusals in the body, so a sync hook passes the reason on", async () => {

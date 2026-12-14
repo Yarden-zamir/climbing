@@ -17,7 +17,11 @@ def check_health(address: str) -> None:
         client.sock.connect(address)
         client.request("GET", "/api/health")
         response = client.getresponse()
-        if response.status != 200 or json.load(response).get("status") != "healthy":
+        try:
+            body = json.load(response) if response.status == 200 else None
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            body = None
+        if not isinstance(body, dict) or body.get("status") != "healthy":
             raise SystemExit("The club health check failed.")
     finally:
         client.close()
@@ -27,7 +31,7 @@ def check_health(address: str) -> None:
 def check_snapshot(directory: Path, max_hours: int) -> None:
     import duckdb
 
-    latest = max(directory.glob("climbing-*.duckdb"), default=None)
+    latest = max(directory.glob("climbing-*.duckdb"), key=lambda path: path.stat().st_mtime_ns, default=None)
     if latest is None:
         raise SystemExit("No local DuckDB snapshot found.")
     age = time.time() - latest.stat().st_mtime

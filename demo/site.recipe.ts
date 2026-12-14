@@ -19,10 +19,10 @@ export const demoData = {
 export const demoHooks = (cardId: string) =>
   ({
     // Sync: the page waits for the album preview and for its push subscription.
-    meta: { target: { kind: "card", cardId, path: "/get-meta" } },
-    push: { target: { kind: "card", cardId, path: "/push" } },
+    meta: { target: { kind: "card", cardId, path: "/get-meta" }, rateLimit: { max: 30, windowSec: 60 }, maxBodyBytes: 4096 },
+    push: { target: { kind: "card", cardId, path: "/push" }, level: "use", maxBodyBytes: 8192 },
     // Queued: a page reports an event and moves on; kitshn retries the fan-out while the Worker fails.
-    notify: { target: { kind: "card", cardId, path: "/push/send" }, delivery: "queue", maxAttempts: 5 },
+    notify: { target: { kind: "card", cardId, path: "/push/send" }, rateLimit: { max: 20, windowSec: 60 }, maxBodyBytes: 16384, delivery: "queue", maxAttempts: 5 },
     broadcast: {
       target: { kind: "card", cardId, path: "/push/broadcast" },
       delivery: "queue",

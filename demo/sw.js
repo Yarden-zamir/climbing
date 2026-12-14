@@ -2,8 +2,6 @@
 // app's sw.js, and drops its fetch handler: that one cached /api/* and the pages for offline use, but in the demo
 // /api/* never reaches the network (demo/shim.js answers it) and a cached page or /_kitshn/ answer would outlive a
 // deploy or a sign-out. So every request goes to the network as the page sends it.
-const NOTIFICATION_TAG = "climbing-notification";
-
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
@@ -16,32 +14,30 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-self.addEventListener("push", (event) => {
-  let pushData = {};
-  if (event.data) {
-    try {
-      pushData = event.data.json();
-    } catch (error) {
-      console.error("Service Worker: Failed to parse push data:", error);
-    }
+// Web Push carries only an opaque receipt. The hook requires a current use grant on every delivery.
+async function receive(event) {
+  try {
+    const { id } = event.data.json();
+    if (typeof id !== "string" || id.length !== 36) return;
+    const subscription = await self.registration.pushManager.getSubscription();
+    if (!subscription) return;
+    const response = await fetch("/_kitshn/hook/push", {
+      method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+      headers: { "content-type": "application/json", "x-kitshn-requested": "1" },
+      body: JSON.stringify({ action: "details", id, endpoint: subscription.endpoint }),
+    });
+    if (!response.ok) return;
+    const result = await response.json();
+    if (result.status !== "delivered") return;
+    const { ok, notification } = JSON.parse(result.body);
+    if (ok === true && notification?.tag === id)
+      await self.registration.showNotification(notification.title, notification);
+  } catch {
+    // A missing session, network failure or malformed answer gives us nothing to display.
   }
-  // Silent pushes are subscription probes (health check, validation): never show them.
-  if (pushData.silent === true || pushData.tag === "health_check" || pushData.data?.type === "health_check") return;
+}
 
-  const { originalActions, ...webNotificationFeatures } = pushData.data?.webNotificationFeatures || {};
-  const notificationData = {
-    title: "Climbing App",
-    body: "You have a new notification",
-    icon: "/static/favicon/android-chrome-192x192.png",
-    badge: "/static/favicon/favicon-32x32.png",
-    tag: NOTIFICATION_TAG,
-    requireInteraction: false,
-    data: { url: "/" },
-    ...pushData,
-    ...webNotificationFeatures,
-  };
-  event.waitUntil(self.registration.showNotification(notificationData.title, notificationData));
-});
+self.addEventListener("push", (event) => event.waitUntil(receive(event)));
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

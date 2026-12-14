@@ -9,6 +9,7 @@ import {
   fanOut,
   notificationOf,
   readDevice,
+  readNotice,
   saveDevice,
   vapidKeys,
   type Preferences,
@@ -37,6 +38,12 @@ const json = (body: unknown, status = 200) =>
 const fail = (status: number, error: string) => json({ error }, status);
 // A sync hook hands the page the answer of a 2xx only, so a sync route says why it refused in the body.
 const refuse = (error: string) => json({ ok: false, error });
+
+// Kitshn returns the first 2,048 UTF-16 code units of a hook response. Never return partial JSON or links.
+const HOOK_REPLY_LIMIT = 2048;
+const hookReply = (answer: unknown) => JSON.stringify(answer).length <= HOOK_REPLY_LIMIT
+  ? json(answer)
+  : refuse("The result exceeds the demo size limit. Try a shorter title or link.");
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -118,6 +125,15 @@ function subscriptionOf(value: unknown) {
 async function pushRoute(envelope: Envelope, env: Env): Promise<Response> {
   const { payload } = envelope;
   switch (payload["action"]) {
+    case "details": {
+      const endpoint = text(payload["endpoint"], 2000);
+      const id = text(payload["id"], 36);
+      const principal = envelope.actor.principalId;
+      if (!principal || !endpoint || id?.length !== 36 || envelope.hook !== "push") return refuse("Invalid receipt.");
+      const notification = await readNotice(env.PUSH_DEVICES, envelope.cardId, principal, endpoint, id);
+      if (!notification) return refuse("Notification unavailable.");
+      return hookReply({ ok: true, notification });
+    }
     case "key": {
       if (env.VAPID_PRIVATE_KEY_B64 === undefined) return refuse("Push notifications are not configured.");
       const vapid = await vapidKeys(env.VAPID_PRIVATE_KEY_B64, env.VAPID_SUBJECT ?? DEFAULT_SUBJECT);
@@ -155,7 +171,7 @@ async function pushRoute(envelope: Envelope, env: Env): Promise<Response> {
       return json({ ok: true, removed: await deleteDevice(env.PUSH_DEVICES, envelope.cardId, endpoint) });
     }
     default:
-      return refuse("action is key, subscribe, status or unsubscribe.");
+      return refuse("action is key, subscribe, status, details or unsubscribe.");
   }
 }
 
@@ -166,7 +182,10 @@ async function sendRoute(envelope: Envelope, env: Env, fetcher: Fetcher, broadca
     const title = text(envelope.payload["title"], 200);
     const body = text(envelope.payload["body"], 1000);
     if (title === null || title === "" || body === null) return fail(400, "A title and a body are required.");
-    return json(await fanOut(env.PUSH_DEVICES, envelope.cardId, vapid, "system_announcements", announcementOf(title, body), fetcher));
+    const recipients = envelope.payload["recipients"];
+    if (recipients !== undefined && (!Array.isArray(recipients) || !recipients.length || recipients.some(id => !text(id, 256))))
+      return fail(400, "Invalid recipients.");
+    return json(await fanOut(env.PUSH_DEVICES, envelope.cardId, vapid, "system_announcements", announcementOf(title, body), fetcher, recipients));
   }
   const event = siteEventOf(envelope.payload);
   if (event === null) return fail(400, "The payload is no known site event.");
@@ -190,7 +209,11 @@ export async function handle(request: Request, env: Env, fetcher: Fetcher): Prom
     case "/get-meta": {
       const url = text(envelope.payload["url"], 2000);
       if (url === null) return refuse("A url is required.");
-      return json(await fetchMeta(url, fetcher));
+      const result = await fetchMeta(url, fetcher);
+      if (!result.ok || JSON.stringify(result).length <= HOOK_REPLY_LIMIT) return json(result);
+      // Keep complete links. The page already has the original URL.
+      const { title, description, imageUrl, date, dateIso } = result.meta;
+      return hookReply({ ok: true, meta: { title: title.slice(0, 300), description: description.slice(0, 200), imageUrl, date, dateIso } });
     }
     case "/push":
       return pushRoute(envelope, env);

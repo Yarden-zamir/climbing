@@ -34,8 +34,9 @@ export type Notification = {
 };
 
 // Keep the existing private site's subscriptions in place. Every other site gets its own namespace.
+const PRIVATE_SITE = "app-climbing-999493699-demo-prod";
 const devicePrefix = (cardId: string) =>
-  cardId === "app-climbing-999493699-demo-prod" ? "device:" : `site:${encodeURIComponent(cardId)}:device:`;
+  cardId === PRIVATE_SITE ? "device:" : `site:${encodeURIComponent(cardId)}:device:`;
 const ICON = "/static/favicon/android-chrome-192x192.png";
 const BADGE = "/static/favicon/favicon-32x32.png";
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -183,6 +184,24 @@ export interface FanOut {
   readonly skipped: number;
 }
 
+const TTL = 24 * 60 * 60;
+const noticeKey = (cardId: string, id: string) => `site:${encodeURIComponent(cardId)}:notice:${id}`;
+interface Notice {
+  readonly expires: number;
+  readonly type: EventType;
+  readonly recipients: readonly string[];
+  readonly notification: Notification;
+}
+
+// The use-only hook checks live membership. Also bind the receipt to the site, subscriber and current opt-in.
+export async function readNotice(kv: KVNamespace, cardId: string, principal: string, endpoint: string, id: string) {
+  const notice = await kv.get<Notice>(noticeKey(cardId, id), "json");
+  if (!notice || notice.expires <= Date.now() || !notice.recipients.includes(principal)) return null;
+  const device = await readDevice(kv, cardId, endpoint);
+  if (device?.principalId !== principal || !device.preferences[notice.type]) return null;
+  return notice.notification;
+}
+
 /** Sends one notification to every device that wants `type`, as send_push_notification_to_subscriptions. */
 export async function fanOut(
   kv: KVNamespace,
@@ -191,18 +210,33 @@ export async function fanOut(
   type: EventType,
   notification: Notification,
   fetcher: Fetcher,
+  recipients?: readonly string[],
 ): Promise<FanOut> {
   let sent = 0;
   let failed = 0;
   let removed = 0;
-  let skipped = 0;
-  for (const { key, device } of await allDevices(kv, cardId)) {
-    if (device.preferences[type] === false) {
-      skipped++;
-      continue;
-    }
+  const devices = await allDevices(kv, cardId);
+  const legacy = cardId === PRIVATE_SITE;
+  const targets = devices.filter(({ device }) => {
+    if (!device.preferences[type]) return false;
+    if (!device.principalId) return legacy && recipients === undefined;
+    return recipients === undefined || recipients.includes(device.principalId);
+  });
+  const skipped = devices.length - targets.length;
+  // The old private site still runs its original service worker. All new sites receive only a random receipt.
+  const id = crypto.randomUUID();
+  if (!legacy && targets.length) {
+    const notice: Notice = {
+      type,
+      expires: Date.now() + TTL * 1000,
+      recipients: [...new Set(targets.map(({ device }) => device.principalId!))],
+      notification: { ...notification, icon: ICON, tag: id },
+    };
+    await kv.put(noticeKey(cardId, id), JSON.stringify(notice), { expirationTtl: TTL });
+  }
+  for (const { key, device } of targets) {
     try {
-      const payload = await buildPushPayload({ data: notification, options: { ttl: 24 * 60 * 60, urgency: "normal" } }, device.subscription, vapid);
+      const payload = await buildPushPayload({ data: legacy ? notification : { id }, options: { ttl: TTL, urgency: "normal" } }, device.subscription, vapid);
       const response = await fetcher(device.subscription.endpoint, { ...payload, redirect: "error" });
       await response.body?.cancel();
       if (response.status === 404 || response.status === 410) {

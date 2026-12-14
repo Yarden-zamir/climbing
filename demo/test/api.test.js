@@ -10,7 +10,7 @@ const MEMBER = { signedIn: true, principalId: "p-bo", name: "Bo Cohen", canUse: 
 const META = { title: "Crag day", description: "Fun", imageUrl: "https://lh3.googleusercontent.com/cover", url: "https://photos.app.goo.gl/new1", date: "Sep 27, 2025", dateIso: "2025-09-27" };
 const delivered = (body) => ({ status: "delivered", upstreamStatus: 200, body: JSON.stringify(body) });
 
-/** A site seeded as app-climbing-999493699-demo-prod: rows of the importer (the admin) in the live row shape. */
+/** Synthetic saved rows plus optional bundled samples. */
 function setup(me = ADMIN, fixtures) {
   const row = (id, data) => ({ id, data, createdBy: "p-admin" });
   const site = createSite({
@@ -55,19 +55,19 @@ const png = () => new File([new Uint8Array([137, 80, 78, 71])], "face.png", { ty
 
 describe("auth", () => {
   it("reads approval and revocation on the next auth check, without a visitor directory or preference writes", async () => {
-    const me = { ...MEMBER, canUse: false };
+    const me = { signedIn: false, principalId: null, canUse: false, canControl: false };
     const { site, call } = setup(me, samples);
-    expect((await call("GET", "/api/auth/user")).body.user.role).toBe("pending");
+    expect((await call("GET", "/api/auth/user")).body.authenticated).toBe(false);
     expect((await call("GET", "/api/crew")).body).toHaveLength(samples.crew.length);
-    expect((await call("POST", "/api/locations", { name: "Elsewhere" })).status).toBe(403);
-    expect((await call("GET", "/api/notifications/vapid-public-key")).status).toBe(403);
-    me.canUse = true;
+    expect((await call("POST", "/api/locations", { name: "Elsewhere" })).status).toBe(401);
+    expect((await call("GET", "/api/notifications/vapid-public-key")).status).toBe(401);
+    Object.assign(me, MEMBER);
     expect((await call("GET", "/api/auth/user")).body.user.role).toBe("user");
     expect((await call("GET", "/api/crew")).body).toHaveLength(samples.crew.length + 1);
     await call("GET", "/api/user/preferences");
     expect(site.kvGet("preferences", "me").version).toBe(0);
-    expect(site.kvGet("state", "state").version).toBe(0);
-    Object.assign(me, { signedIn: false, principalId: null, canUse: false });
+    // The Access cookie still identifies the caller after the owner revokes use.
+    me.canUse = false;
     expect((await call("GET", "/api/auth/user")).body.authenticated).toBe(false);
     expect((await call("GET", "/api/crew")).body).toHaveLength(samples.crew.length);
     expect(site.calls).toEqual([]);
@@ -99,7 +99,7 @@ describe("crew", () => {
     const row = site.get("crew", await rowId("crew", "Cy Dee"));
     expect(row.data).toMatchObject({ name: "Cy Dee", homeLocations: ["Haifa"], skills: [{ name: "Lead", learnedIn: null }], tags: [], imageUrl: expect.stringMatching(/^\/_kitshn\/uploads\//) });
     expect(site.uploads.get(row.data.uploadId).contentType).toBe("image/webp");
-    expect(site.calls).toContainEqual({ hook: "notify", payload: { type: "crew_member_added", name: "Cy Dee", imageUrl: row.data.imageUrl } });
+    expect(site.calls).toContainEqual({ hook: "notify", payload: { type: "crew_member_added", name: "Cy Dee" } });
     expect((await call("POST", "/api/crew/submit", form({ name: "Cy Dee" }))).status).toBe(409);
   });
 
@@ -187,6 +187,32 @@ describe("albums", () => {
     expect(ari.skill_sources.Anchors).toEqual({ url: "https://photos.app.goo.gl/new1", title: "Crag day", date: "Sep 27, 2025" });
   });
 
+  it("refuses every sample edit before a side effect, including for an administrator", async () => {
+    const { site, call } = setup(ADMIN, samples);
+    for (const { data: { url } } of samples.albums) {
+      const body = { album_url: url, location: "New wall", crew: ["New person"], new_people: [{ name: "New person" }] };
+      for (const result of [
+        await call("POST", "/api/albums/edit-crew", body),
+        await call("POST", "/api/albums/edit-metadata", body),
+        await call("DELETE", "/api/albums/delete?album_url=" + encodeURIComponent(url)),
+      ]) expect(result).toMatchObject({ status: 403, body: { detail: expect.stringContaining("Sample entries are read-only") } });
+    }
+    for (const { data: { name } } of samples.locations)
+      expect((await call("DELETE", "/api/locations?name=" + encodeURIComponent(name))).status).toBe(403);
+    expect(site.calls).toEqual([]);
+    for (const name of Object.keys(samples)) expect(site.list(name).rows).toHaveLength(1);
+  });
+
+  it("creates a new location only after the combined edit succeeds", async () => {
+    const { call, site } = setup(ADMIN, samples);
+    const edit = crew => call("POST", "/api/albums/edit-crew", { album_url: "https://photos.app.goo.gl/a1", crew, location: "New wall" });
+    expect((await edit(["Unknown"])).status).toBe(400);
+    expect(site.list("locations").rows).toHaveLength(1);
+    expect((await edit(["Ari"])).status).toBe(200);
+    expect(site.get("albums", "album-1").data.location).toBe("New wall");
+    expect(site.get("locations", await rowId("location", "New wall")).data.name).toBe("New wall");
+  });
+
   it("edits metadata with a new climb day and deletes", async () => {
     const { site, call } = setup();
     await call("POST", "/api/albums/edit-metadata", { album_url: "https://photos.app.goo.gl/a1", title: "Renamed", date: "Feb 2, 2025", location: "" });
@@ -250,12 +276,15 @@ describe("memes, preferences and admin", () => {
 
   it("opens the admin routes to control only, with live counts and an export that imports again", async () => {
     expect((await setup(MEMBER).call("GET", "/api/admin/stats")).status).toBe(403);
-    const { call } = setup();
+    const { call } = setup(ADMIN, samples);
     expect((await call("GET", "/api/admin/stats")).body).toMatchObject({ users: { total: 1, admins: 1 }, resources: { albums: { total: 1, unowned: 0 }, crew_members: { total: 1 } } });
     const resources = (await call("GET", "/api/admin/resources/all")).body;
     expect(resources).toMatchObject({ total: 3, albums: 1, crew_members: 1, locations: 1 });
     expect(resources.resources[0].owners).toEqual([{ id: "p-admin", name: "Yarden Z", email: "", picture: "/api/profile-picture/p-admin" }]);
+    expect((await call("GET", "/api/admin/resources/unowned")).body).toEqual({ resources: [], total: 0 });
     const exported = await call("GET", "/api/admin/export");
+    for (const name of Object.keys(samples)) expect(exported.body[name]).toHaveLength(1);
+    expect(JSON.stringify(exported.body)).not.toContain("/sample/");
     expect(exported.headers["content-disposition"]).toMatch(/attachment; filename="climbing-demo-2025-10-01\.json"/);
     expect(exported.body).toMatchObject({ version: 1, albums: [{ url: "https://photos.app.goo.gl/a1" }] });
   });
@@ -264,6 +293,11 @@ describe("memes, preferences and admin", () => {
     const { site, call } = setup();
     expect((await call("POST", "/api/notifications/admin/broadcast", { title: "Hi", body: "Crag on Friday" })).body).toMatchObject({ success: true });
     expect(site.calls).toContainEqual({ hook: "broadcast", payload: { title: "Hi", body: "Crag on Friday" } });
+    const send = target_users => call("POST", "/api/admin/notifications/system", { title: "Hello", body: "News", target_users });
+    expect((await send([])).status).toBe(400);
+    expect(site.calls).toHaveLength(1);
+    expect((await send(["p-bo"])).status).toBe(200);
+    expect(site.calls.at(-1)).toEqual({ hook: "broadcast", payload: { title: "Hello", body: "News", recipients: ["p-bo"] } });
   });
 
   it("subscribes this device through the push hook", async () => {

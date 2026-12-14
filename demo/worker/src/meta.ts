@@ -22,7 +22,7 @@ export type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 
 const MAX_REDIRECTS = 5;
 const MAX_HTML_BYTES = 2_000_000;
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 8_000; // Leave headroom for the 10-second Kitshn delivery deadline.
 // Google Photos answers a bare client with a page that has no OpenGraph tags.
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
@@ -101,8 +101,9 @@ async function readCapped(response: Response): Promise<string> {
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    bytes += value.byteLength;
-    text += decoder.decode(value, { stream: true });
+    const part = value.subarray(0, MAX_HTML_BYTES - bytes);
+    bytes += part.byteLength;
+    text += decoder.decode(part, { stream: true });
     // The OpenGraph tags sit in the head, so a cut page still has them.
     if (bytes >= MAX_HTML_BYTES) {
       await reader.cancel();
@@ -138,7 +139,13 @@ export async function fetchMeta(urlText: string, fetcher: Fetcher, now: Date = n
       await response.body?.cancel();
       return { ok: false, ...upstreamError(response.status) };
     }
-    return { ok: true, meta: await parseMeta(await readCapped(response), urlText, now) };
+    let html: string;
+    try {
+      html = await readCapped(response);
+    } catch {
+      return { ok: false, status: 502, error: "Could not finish reading the Google Photos page." };
+    }
+    return { ok: true, meta: await parseMeta(html, urlText, now) };
   }
   return { ok: false, status: 502, error: "Google Photos redirected too many times." };
 }

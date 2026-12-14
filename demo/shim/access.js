@@ -8,7 +8,14 @@ export function returnPath(value, origin) {
   return url.pathname + url.search + url.hash;
 }
 
+// A collection accepts arbitrary objects. Also validate on display before the owner acts on a request.
+function validEmail(value) {
+  return typeof value === "string" && value.length <= 254 && /^[^\s@<>]+@[^\s@<>]+$/u.test(value) &&
+    !/[\p{Cc}\p{Cf}]/u.test(value);
+}
+
 export async function join(kitshn, email) {
+  if (!validEmail(email.trim())) throw new Error("Invalid email");
   // A random id prevents a duplicate response from revealing who else applied.
   await kitshn.collection("requests").add({ email: email.trim() });
 }
@@ -24,10 +31,25 @@ export async function showRequests(kitshn, section) {
       status.textContent = page.rows.length
         ? "Verify each email first. In Kitshn, grant the member use on climbing-club-demo only. Remove the request after you decide."
         : "No open requests.";
+      const invalid = page.rows.filter(row => !validEmail(row.data.email));
+      const clear = section.querySelector("#clear-invalid");
+      clear.hidden = invalid.length === 0;
+      clear.textContent = `Remove invalid requests (${invalid.length})`;
+      clear.onclick = async () => {
+        clear.disabled = true;
+        try {
+          for (const row of invalid) await requests.delete(row.id);
+          await refresh();
+        } catch {
+          status.textContent = "Could not remove all invalid requests. Refresh and try again.";
+        } finally {
+          clear.disabled = false;
+        }
+      };
       for (const row of page.rows) {
         const item = document.createElement("li");
         // A visitor can submit arbitrary JSON. Never render it as HTML or a link.
-        const email = typeof row.data.email === "string" ? row.data.email.slice(0, 254) : "Invalid request";
+        const email = validEmail(row.data.email) ? row.data.email : "Invalid request";
         item.textContent = email + " ";
         const close = document.createElement("button");
         close.textContent = "Remove request";

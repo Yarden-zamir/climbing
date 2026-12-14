@@ -45,7 +45,11 @@ describe("demo/build-site.mjs", () => {
     }
     expect(await read("admin/index.html")).toContain('id="requests"');
     expect(await read("static/js/auth.js")).toContain('button.textContent = "Sign in"');
-    expect(await read("index.html")).toContain("Join the demo");
+    for (const [path] of routes.filter(([path]) => !["/admin", "/privacy"].includes(path)))
+      expect(await read(routeFile(path))).toContain("Join the demo");
+    expect(await read("static/js/pages/albums.js")).not.toContain("fetch('/api/locations'");
+    expect(await read("static/js/pages/albums.js")).toContain("requestPayload.location = newLoc");
+    expect(await read("privacy/index.html")).not.toMatch(/all uploads are public|Onion Climbing/i);
     expect(await read("privacy/index.html")).not.toContain("All Uploads Are Public");
     expect(await read("static/albums.html")).toContain('<script src="/demo/shim.js"></script>');
     expect(await read("albums/index.html")).not.toContain('href="/api/');

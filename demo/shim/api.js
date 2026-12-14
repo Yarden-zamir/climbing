@@ -101,7 +101,10 @@ export function createApi(kitshn, env) {
     }
   }
 
-  const all = () => Promise.all(COLLECTIONS.map(rows)).then(([albums, crew, memes, locations]) => ({ albums, crew, memes, locations }));
+  async function savedRows() {
+    return Object.fromEntries(await Promise.all(COLLECTIONS.map(async name =>
+      [name, (await rows(name)).filter(row => !row.sample)])));
+  }
 
   // Keep the other collection's image index when these requests finish in either order.
   const images = {};
@@ -155,6 +158,14 @@ export function createApi(kitshn, env) {
   const albumByUrl = async (url) => (await rows("albums")).find((row) => row.data.url === url) ?? null;
   const locationByName = async (name) => (await rows("locations")).find((row) => row.data.name === name) ?? null;
 
+  async function editableAlbum(url) {
+    const row = await albumByUrl(url);
+    if (row) requireEditable(row);
+    validateAlbumUrl(url);
+    if (!row) throw new HttpError(404, "Album not found");
+    return row;
+  }
+
   // Shared state is public. Store the catalog in a members-only collection instead.
   async function catalog() {
     if (roleOf(await me()) === "pending") return {};
@@ -170,20 +181,14 @@ export function createApi(kitshn, env) {
   const authUser = async (refresh = false) => authUserOf(await me(refresh));
 
   /** require_auth: a signed-in caller, else 401 (static/js/api.js then offers the sign-in). */
-  async function requireUser() {
+  async function requireMember() {
     const { user } = await authUser();
     if (!user) throw new HttpError(401, "Authentication required");
     return user;
   }
 
-  async function requireMember() {
-    const user = await requireUser();
-    if (user.role === "pending") throw new HttpError(403, "Your account needs approval before you can make changes.");
-    return user;
-  }
-
   async function requireAdmin() {
-    const user = await requireUser();
+    const user = await requireMember();
     if (user.role !== "admin") throw new HttpError(403, "Admin access required");
     return user;
   }
@@ -195,6 +200,7 @@ export function createApi(kitshn, env) {
     try {
       result = await kitshn.hook(hook, payload);
     } catch (error) {
+      if (error.status === 429) throw new HttpError(429, "Too many requests. Wait a minute and try again.");
       throw new HttpError(error.status === 404 ? 503 : 502, error.status === 404 ? "The demo API is not connected yet (demo/README.md)." : `The demo API is not reachable: ${error.message}`);
     }
     try {
@@ -208,7 +214,7 @@ export function createApi(kitshn, env) {
     await requireMember();
     const answer = await worker("meta", { url });
     if (!answer?.ok) throw new HttpError(answer?.status ?? 502, answer?.error ?? "Could not read the album");
-    return answer.meta;
+    return { ...answer.meta, url };
   }
 
   /** Tells the Worker of an event so it pushes it to every device; best effort, as the background task of the club app. */
@@ -260,7 +266,7 @@ export function createApi(kitshn, env) {
       await deleteUpload(face?.id);
       throw error;
     });
-    report({ type: "crew_member_added", name: clean, imageUrl: data.imageUrl });
+    report({ type: "crew_member_added", name: clean });
     return clean;
   }
 
@@ -335,17 +341,17 @@ export function createApi(kitshn, env) {
       const { user } = await authUser(true);
       return ok({ authenticated: user !== null, user_email: user?.email || null });
     },
-    "GET /api/auth/tokens": async () => (await requireUser(), ok([])),
+    "GET /api/auth/tokens": async () => (await requireMember(), ok([])),
     "POST /api/auth/token/create": async () => {
-      await requireUser();
+      await requireMember();
       throw new HttpError(400, "The demo signs you in with kitshn, so it has no API tokens. Call the site's /_kitshn/ routes instead.");
     },
     "DELETE /api/auth/tokens/:id": async () => {
-      await requireUser();
+      await requireMember();
       throw new HttpError(404, "Token not found");
     },
     "GET /api/auth/permissions": async () => {
-      const user = await requireUser();
+      const user = await requireMember();
       return ok({ permissions: user.permissions, descriptions: PERMISSION_DESCRIPTIONS });
     },
 
@@ -353,7 +359,8 @@ export function createApi(kitshn, env) {
     "GET /api/crew": async () => ok(crewList(await rows("crew"), await rows("albums"), now())),
     "POST /api/crew/calculate-new": async () => {
       await requireAdmin();
-      const fresh = crewList(await rows("crew"), await rows("albums"), now()).filter((c) => c.is_new).map((c) => c.name);
+      const { crew, albums } = await savedRows();
+      const fresh = crewList(crew, albums, now()).filter((c) => c.is_new).map((c) => c.name);
       return ok({ success: true, message: `${fresh.length} new climbers`, new_climbers: fresh });
     },
     "POST /api/crew/submit": async ({ body }) => {
@@ -453,9 +460,9 @@ export function createApi(kitshn, env) {
       for (const name of crew) if (!newNames.has(name) && !(await crewByName(name))) throw new HttpError(400, `Crew member '${name}' does not exist`);
       await validateLearned(body.learned, crew, newNames);
       const meta = await fetchMeta(url);
-      const created = await addNewPeople((body.new_people ?? []).filter((p) => crew.includes(p.name)));
       const location = String(body.location ?? "").trim() || null;
-      await ensureLocation(location);
+      if (location) validateName(location);
+      const created = await addNewPeople((body.new_people ?? []).filter((p) => crew.includes(p.name)));
       const data = {
         url,
         title: meta.title ?? "",
@@ -467,58 +474,58 @@ export function createApi(kitshn, env) {
         crew,
       };
       await add("albums", data, await rowId("album", url));
+      await ensureLocation(location);
       const learned = await applyLearned(url, body.learned, crew, newNames);
-      report({ type: "album_created", title: data.title || "New Album", url, imageUrl: data.imageUrl, crew });
+      report({ type: "album_created", title: (data.title || "New Album").slice(0, 300), url, crew });
       return ok({ success: true, message: `Album '${data.title || "Unknown"}' added successfully!`, album_url: url, crew, created_climbers: created, learned });
     },
     "POST /api/albums/edit-crew": async ({ body }) => {
       await requireMember();
-      const url = validateAlbumUrl(body?.album_url);
+      const row = await editableAlbum(body?.album_url);
+      const { url } = row.data;
+      const location = body.location == null ? undefined : String(body.location).trim();
+      if (location) validateName(location);
       if (!body.crew?.length) throw new HttpError(400, "At least one crew member is required");
       const crew = [...new Set(body.crew.map(validateName))];
-      const row = await albumByUrl(url);
-      if (!row) throw new HttpError(404, "Album not found");
       const newNames = new Set((body.new_people ?? []).map((p) => String(p.name ?? "").trim()));
-      requireEditable(row);
       await validateLearned(body.learned, crew, newNames);
       for (const name of crew) if (!newNames.has(name) && !(await crewByName(name))) throw new HttpError(400, "Climber not found");
       const created = await addNewPeople((body.new_people ?? []).filter(person => crew.includes(person.name)));
       for (const name of crew) if (!(await crewByName(name))) throw new HttpError(400, `Crew member '${name}' does not exist`);
-      await patch("albums", row, { crew });
+      await patch("albums", row, location === undefined ? { crew } : { crew, location });
+      await ensureLocation(location);
       const learned = await applyLearned(url, body.learned, crew, newNames);
       return ok({ success: true, message: "Album crew updated successfully!", album_url: url, crew, created_climbers: created, learned });
     },
     "POST /api/albums/edit-metadata": async ({ body }) => {
       await requireMember();
-      const url = validateAlbumUrl(body?.album_url);
-      const row = await albumByUrl(url);
-      if (!row) throw new HttpError(404, "Album not found");
-      requireEditable(row);
+      const row = await editableAlbum(body?.album_url);
+      const { url } = row.data;
       const change = {};
       for (const key of ["title", "description"]) if (body[key] != null) change[key] = String(body[key]);
       if (body.date != null) Object.assign(change, { date: String(body.date), dateIso: parseAlbumDate(String(body.date), new Date(row.createdAt)) });
       if (body.location != null) {
         // A merge patch removes a key that it sets to null, so a cleared location is "".
         change.location = String(body.location).trim();
-        await ensureLocation(change.location);
+        if (change.location) validateName(change.location);
       }
       await patch("albums", row, change);
+      await ensureLocation(change.location);
       return ok({ success: true, message: "Album metadata updated successfully!", album_url: url });
     },
     "DELETE /api/albums/delete": async ({ query }) => {
       await requireMember();
-      const url = validateAlbumUrl(query.get("album_url") ?? "");
-      const row = await albumByUrl(url);
-      if (!row) throw new HttpError(404, "Album not found");
+      const row = await editableAlbum(query.get("album_url") ?? "");
+      const { url } = row.data;
       await remove("albums", row);
       return ok({ success: true, message: `Album '${row.data.title || "Unknown Album"}' deleted successfully!`, album_url: url });
     },
 
     // Skills, achievements, locations and their attributes (routes/management.py)
-    "GET /api/skills": async () => ok(catalogOf("skills", await catalog(), await rows("crew"), [])),
+    "GET /api/skills": ({ query }) => crewCatalog("skills", query),
     "POST /api/skills": ({ body }) => addCatalog("skills", "Skill", body),
     "DELETE /api/skills/:name": ({ params }) => deleteCatalog("skills", "Skill", params.name),
-    "GET /api/achievements": async () => ok(catalogOf("achievements", await catalog(), await rows("crew"), [])),
+    "GET /api/achievements": ({ query }) => crewCatalog("achievements", query),
     "POST /api/achievements": ({ body }) => addCatalog("achievements", "Achievement", body),
     "DELETE /api/achievements/:name": ({ params }) => deleteCatalog("achievements", "Achievement", params.name),
     "GET /api/location-attributes": async () => ok(catalogOf("attributes", await catalog(), [], await rows("locations"))),
@@ -539,7 +546,7 @@ export function createApi(kitshn, env) {
     },
     "GET /api/locations": async () => ok(locationsList(await rows("locations"), await rows("albums"))),
     "POST /api/locations": async ({ body }) => {
-      await requireUser();
+      await requireMember();
       const name = String(body?.name ?? "").trim();
       if (!name) throw new HttpError(400, "Location name is required");
       validateName(name);
@@ -550,7 +557,7 @@ export function createApi(kitshn, env) {
       return ok({ success: true, name });
     },
     "PUT /api/locations": async ({ query, body }) => {
-      await requireUser();
+      await requireMember();
       const name = query.get("name") ?? "";
       const row = await editableLocation(name);
       const newName = String(body?.new_name ?? "").trim();
@@ -569,7 +576,7 @@ export function createApi(kitshn, env) {
       return ok({ success: true, name });
     },
     "PUT /api/locations/attributes": async ({ query, body }) => {
-      await requireUser();
+      await requireMember();
       const name = query.get("name") ?? "";
       const row = await editableLocation(name);
       const wanted = attributeObject(body?.attributes);
@@ -587,16 +594,17 @@ export function createApi(kitshn, env) {
       return ok({ success: true, name });
     },
     "DELETE /api/locations": async ({ query }) => {
-      await requireUser();
+      await requireMember();
       const name = query.get("name") ?? "";
       const listed = locationsList(await rows("locations"), await rows("albums")).some((loc) => loc.name === name);
       if (!listed) throw new HttpError(404, "Location not found");
+      const row = await locationByName(name);
+      if (row) requireEditable(row);
       const forceClear = query.get("force_clear") === "true";
       const target = query.get("reassign_to") ? validateName(query.get("reassign_to")) : null;
       const albums = (await rows("albums")).filter((album) => album.data.location === name);
       if (albums.length && !forceClear && !target)
         throw new HttpError(409, { message: "Location has dependent albums. Choose force_clear or reassign_to.", blocked_by_albums: albums.length });
-      const row = await locationByName(name);
       if (row) await remove("locations", row);
       if (target) await ensureLocation(target);
       await patchEach("albums", albums, () => ({ location: target ?? "" }));
@@ -623,7 +631,7 @@ export function createApi(kitshn, env) {
       return ok({ success: true, message: "Meme submitted successfully", meme_id: row.id });
     },
     "DELETE /api/memes/:id": async ({ params }) => {
-      await requireUser();
+      await requireMember();
       const row = (await rows("memes")).find((each) => each.id === params.id);
       if (!row) throw new HttpError(404, "Meme not found");
       await remove("memes", row);
@@ -633,22 +641,22 @@ export function createApi(kitshn, env) {
 
     // User preferences (routes/users.py): a personal key of each member; pending accounts have no saved preferences.
     "GET /api/user/preferences": async () => {
-      const user = await requireUser();
+      const user = await requireMember();
       return ok({ preferences: await preferences(user), user_id: user.id });
     },
     "GET /api/user/preferences/:key": async ({ params }) => {
-      const user = await requireUser();
+      const user = await requireMember();
       const value = (await preferences(user))[params.key] ?? null;
       return ok({ preference_key: params.key, preference_value: value, exists: value !== null });
     },
     "POST /api/user/preferences/:key": async ({ params, body }) => {
-      const user = await requireUser();
+      const user = await requireMember();
       if (body?.value == null) throw new HttpError(400, "Preference value is required");
       await savePreference(params.key, body.value);
       return ok({ success: true, message: `Preference '${params.key}' saved successfully`, preference_key: params.key, preference_value: body.value });
     },
     "DELETE /api/user/preferences/:key": async ({ params }) => {
-      const user = await requireUser();
+      const user = await requireMember();
       const existed = params.key in (await preferences(user));
       await savePreference(params.key, null);
       return ok({ success: existed, message: `Preference '${params.key}' ${existed ? "deleted" : "not found"}`, preference_key: params.key });
@@ -658,7 +666,7 @@ export function createApi(kitshn, env) {
     "GET /api/admin/stats": async () => {
       await requireAdmin();
       const people = await peopleOf();
-      const { albums, crew, locations } = await all();
+      const { albums, crew, locations } = await savedRows();
       return ok({
         users: { total: people.length, admins: people.filter((p) => p.role === "admin").length, regular: people.filter((p) => p.role === "user").length, pending: 0 },
         resources: {
@@ -712,6 +720,7 @@ export function createApi(kitshn, env) {
           updated += 1;
         } catch {
           errors += 1;
+          if (error.status === 429) throw error;
         }
       }
       return ok({ success: true, message: "Album metadata refresh completed", refreshed_albums: updated, updated, errors });
@@ -719,7 +728,7 @@ export function createApi(kitshn, env) {
     "GET /api/admin/export": async () => {
       await requireAdmin();
       const name = `climbing-demo-${new Date(now()).toISOString().slice(0, 10)}.json`;
-      return ok(exportOf(await all()), 200, { "content-disposition": `attachment; filename="${name}"` });
+      return ok(exportOf(await savedRows()), 200, { "content-disposition": `attachment; filename="${name}"` });
     },
     "GET /api/admin/users/:id/notifications": async ({ params }) => {
       await requireAdmin();
@@ -777,7 +786,7 @@ export function createApi(kitshn, env) {
       return ok({ subscription: deviceView(deviceId, device), message: "Device subscription found" });
     },
     "GET /api/notifications/devices": async () => {
-      const user = await requireUser();
+      const user = await requireMember();
       const list = [];
       for (const [id, device] of Object.entries(devices())) if (await liveDevice(id)) list.push(deviceView(id, device));
       return ok({ devices: list, count: list.length, user_id: user.id });
@@ -836,8 +845,7 @@ export function createApi(kitshn, env) {
     },
     "GET /api/notifications/admin/reliability": async ({ query }) => {
       await requireAdmin();
-      // No send is counted; 100 rather than the club app's null, which static/js/pages/admin.js cannot format.
-      return ok({ period_days: Number(query.get("days") ?? 7), total_attempts: 0, successful_sends: 0, failed_sends: 0, cleaned_subscriptions: 0, reliability_percentage: 100, daily_breakdown: [] });
+      return ok({ period_days: Number(query.get("days") ?? 7), total_attempts: 0, successful_sends: 0, failed_sends: 0, cleaned_subscriptions: 0, reliability_percentage: null, daily_breakdown: [] });
     },
 
     // Utilities (routes/utilities.py)
@@ -864,10 +872,17 @@ export function createApi(kitshn, env) {
     if (!wanted.length) throw new HttpError(400, `At least one ${kind === "skills" ? "skill" : "achievement"} is required`);
     const row = await crewByName(name);
     if (!row) throw new HttpError(404, "Crew member not found");
+    requireEditable(row);
     const added = learnedItems(row.data[kind], cleanItems(wanted, kind === "skills" ? "Skill" : "Achievement"), null);
     if (added.length) await patch("crew", row, { [kind]: [...(row.data[kind] ?? []), ...added] });
     const label = kind === "skills" ? "Skills" : "Achievements";
     return ok({ success: true, message: `${label} added to ${name} successfully!`, crew_name: name, [`added_${kind}`]: added.map(itemName) });
+  }
+
+  async function crewCatalog(kind, query) {
+    const crew = await rows("crew");
+    const listed = query.has("saved") ? crew.filter(row => !row.sample) : crew;
+    return ok(catalogOf(kind, await catalog(), listed, []));
   }
 
   async function addToCatalog(kind, name) {
@@ -909,6 +924,7 @@ export function createApi(kitshn, env) {
       await ensureLocation(name);
       row = await locationByName(name);
     }
+    requireEditable(row);
     return row;
   }
 
@@ -922,18 +938,21 @@ export function createApi(kitshn, env) {
     const title = String(body?.title ?? "").trim();
     const text = String(body?.body ?? "").trim();
     if (!title || !text) throw new HttpError(400, "A title and a message are required");
+    if (title.length > 200 || text.length > 1000) throw new HttpError(400, "Use at most 200 characters for the title and 1,000 for the message.");
+    const recipients = body?.target_users;
+    if (recipients != null && (!Array.isArray(recipients) || !recipients.length || recipients.some(id => typeof id !== "string" || !id)))
+      throw new HttpError(400, "Select the members who will receive the announcement.");
     try {
-      await kitshn.hook("broadcast", { title, body: text });
+      await kitshn.hook("broadcast", { title, body: text, ...(recipients != null && { recipients }) });
     } catch (error) {
       throw new HttpError(error.status === 404 ? 503 : (error.status ?? 502), error.status === 404 ? "The demo API is not connected yet (demo/README.md)." : error.message);
     }
-    const count = Object.keys(devices()).length;
-    return ok({ success: true, message: "Announcement queued for every device", devices_notified: count, recipients: count, total_devices: count, filtered_by_preferences: 0 });
+    return ok({ success: true, message: "Announcement queued. Only selected subscribers who allow announcements receive it." });
   }
 
   /** The people of the club: the caller and row authors. Do not publish a visitor directory. */
   async function peopleOf() {
-    const [{ user }, { albums, crew, memes, locations }] = await Promise.all([authUser(), all()]);
+    const [{ user }, { albums, crew, memes, locations }] = await Promise.all([authUser(), savedRows()]);
     const ids = new Set([user.id]);
     for (const row of [...albums, ...crew, ...memes, ...locations]) if (row.createdBy) ids.add(row.createdBy);
     return [...ids].map((id) => {
@@ -959,7 +978,7 @@ export function createApi(kitshn, env) {
   }
 
   async function resourcesOf() {
-    const [people, { albums, crew, locations }] = await Promise.all([peopleOf(), all()]);
+    const [people, { albums, crew, locations }] = await Promise.all([peopleOf(), savedRows()]);
     const byId = new Map(people.map((person) => [person.id, person]));
     const owners = (row) => (row.createdBy ? [byId.get(row.createdBy)].filter(Boolean).map(({ id, name, email, picture }) => ({ id, name, email, picture })) : []);
     const levels = new Map(crewList(crew, albums, now()).map((climber) => [climber.name, climber.level]));
@@ -972,7 +991,6 @@ export function createApi(kitshn, env) {
   }
 
   async function preferences(user) {
-    if (user.role === "pending") return {};
     return (await kitshn.kv("preferences", { scope: "me" }).get()).value ?? {};
   }
 

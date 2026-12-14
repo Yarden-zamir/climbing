@@ -200,6 +200,7 @@ export function climberOf(row, stat, albumsByUrl, now) {
     );
   return {
     name,
+    ...(row.sample && { readOnly: true }),
     location: row.data.homeLocations ?? [],
     skills: skills.map(itemName),
     achievements: achievements.map(itemName),
@@ -258,6 +259,7 @@ export function enrichedAlbums(albumRows, crewRows, now = Date.now()) {
       return {
         url: album.url,
         metadata: {
+          ...(row.sample && { readOnly: true }),
           title: album.title ?? "",
           description: album.description ?? "",
           date: album.date ?? "",
@@ -291,6 +293,7 @@ export function attributeObject(list) {
 }
 
 const locationOf = (row) => ({
+  ...(row.sample && { readOnly: true }),
   name: row.data.name,
   description: row.data.description || null,
   approach: row.data.approach || null,
@@ -340,7 +343,7 @@ export function locationFields(body) {
 
 /** GET /api/memes, newest first. */
 export const memesList = (memeRows) =>
-  [...memeRows].sort((a, b) => b.createdAt - a.createdAt).map((row) => ({ id: row.id, creator_id: row.createdBy, created_at: isoTime(row.createdAt) }));
+  [...memeRows].sort((a, b) => b.createdAt - a.createdAt).map((row) => ({ ...(row.sample && { readOnly: true }), id: row.id, creator_id: row.createdBy, created_at: isoTime(row.createdAt) }));
 
 // ── Catalog (skills, achievements, location attributes) ─────────────────────
 
@@ -376,7 +379,7 @@ export function permissionsOf(role) {
 
 /** GET /api/auth/user from `kitshn.me()`. The picture path resolves to an initials avatar (demo/shim.js). */
 export function authUserOf(me) {
-  if (!me?.signedIn || !me.principalId) return { authenticated: false, user: null };
+  if (!me?.signedIn || !me.principalId || roleOf(me) === "pending") return { authenticated: false, user: null };
   const role = roleOf(me);
   const name = me.name || "Climber";
   return {

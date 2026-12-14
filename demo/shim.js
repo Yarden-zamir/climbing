@@ -123,7 +123,7 @@
     return path.indexOf("/api/") === 0 || API_ROUTES.indexOf(path) !== -1 || path.indexOf("/images/") === 0 || /\/static\/albums\.json$/.test(path);
   }
 
-  globalThis.__demoShim = { resolveImage: resolveImage, rewriteHtml: rewriteHtml, rewriteCss: rewriteCss, isApiPath: isApiPath, avatar: avatar };
+  globalThis.__demoShim = { resolveImage: resolveImage, rewriteHtml: rewriteHtml, rewriteCss: rewriteCss, isApiPath: isApiPath, avatar: avatar, shrinkFace: shrinkFace };
   if (!hasWindow || window.__demoShimInstalled) return;
   window.__demoShimInstalled = true;
   var origin = location.origin;
@@ -202,12 +202,17 @@
       var canvas = document.createElement("canvas");
       canvas.width = Math.round(bitmap.width * scale);
       canvas.height = Math.round(bitmap.height * scale);
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      try {
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      } finally {
+        bitmap.close();
+      }
       return new Promise(function (resolve) {
         canvas.toBlob(resolve, "image/webp", 0.82);
       }).then(function (blob) {
         var base = (file.name || "face").replace(/\.[^.]+$/, "");
-        return new File([blob], base + ".webp", { type: blob.type });
+        if (!blob || !["image/webp", "image/png"].includes(blob.type)) throw new Error("Could not resize the face image.");
+        return new File([blob], base + (blob.type === "image/png" ? ".png" : ".webp"), { type: blob.type });
       });
     });
   }

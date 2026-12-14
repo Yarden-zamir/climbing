@@ -32,7 +32,7 @@ def test_check_latest_local_snapshot(tmp_path, monkeypatch, capsys):
         os.utime(snapshot, (stale, stale))
         with pytest.raises(SystemExit, match="age limit"):
             main()
-        newest = backups / "climbing-29991231-123456.duckdb"
+        newest = backups / "climbing-20001231-123456.duckdb"
         with duckdb.connect(str(newest)) as incomplete:
             incomplete.execute("CREATE TABLE climbers (name TEXT)")
         with pytest.raises(SystemExit, match="required columns"):
@@ -44,12 +44,13 @@ def test_check_latest_local_snapshot(tmp_path, monkeypatch, capsys):
         store.close()
 
 
-@pytest.mark.parametrize("status", ["healthy", "unhealthy"])
+@pytest.mark.parametrize("status", ["healthy", "unhealthy", "html", "list"])
 def test_check_health_uses_service_socket(status, monkeypatch, capsys):
     def respond():
         with listener.accept()[0] as client:
             request = client.recv(4096)
-            client.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + f'{{"status":"{status}","counts":{{"users":42}}}}'.encode())
+            data = {"html": "<html>", "list": "[]"}.get(status, f'{{"status":"{status}","counts":{{"users":42}}}}')
+            client.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + data.encode())
             return request
 
     with TemporaryDirectory(dir="/tmp") as tmp, socket.socket(socket.AF_UNIX) as listener:
