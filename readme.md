@@ -179,7 +179,7 @@ Admins can:
 
 ## Deployment
 
-Pushes to `main` run two workflows: `check.yml` (Python compile, JavaScript and inline page script syntax) and `kitshn.yml`, which deploys the `prod` environment to the VPS with [KitSHn](https://github.com/Yarden-zamir/kitshn). `kitshn.md` describes the services, params and operating commands.
+The [checks](.github/workflows/check.yml) cover Python, browser flows, the demo Worker and site. The [deployment workflow](.github/workflows/kitshn.yml) runs on the [production branch](https://github.com/Yarden-zamir/climbing/tree/main). Separate runners deploy the club and the [public demo](demo/README.md#deployment-isolation). Only the club receives the GitHub production settings.
 
 ## Customization
 

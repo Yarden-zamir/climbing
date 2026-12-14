@@ -56,7 +56,11 @@ describe("public demo", () => {
     await join({ collection }, "  visitor@example.test  ");
     expect(collection).toHaveBeenCalledWith("requests");
     expect(add).toHaveBeenCalledExactlyOnceWith({ email: "visitor@example.test" });
-    expect(demoData.collections.requests.rules).toEqual({ create: "view", read: "control", update: "none", delete: "control" });
+    expect(demoData.collections.requests).toEqual({
+      rules: { create: "view", read: "control", update: "none", delete: "control" },
+      createRateLimit: { max: 3, windowSec: 60 },
+      maxCreateBodyBytes: 1024,
+    });
     for (const [name, { rules }] of Object.entries(demoData.collections)) {
       if (name === "requests") continue;
       expect(rules.read).toBe("use");

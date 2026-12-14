@@ -1,11 +1,7 @@
 name: kitshn
-
-# kitshn (https://kitshn.yarden-zamir.com) builds and runs compose.yml on a machine with the label docker. Only main
-# deploys (kitshn.recipe.ts); the KITSHN_* secrets of the GitHub Environment "prod" reach the app as before.
 on:
   push:
     branches: [main]
-  # kitshn 2 agent keys start a build of one branch (K-718).
   workflow_dispatch:
 
 permissions:
@@ -13,6 +9,57 @@ permissions:
   id-token: write
 
 jobs:
-  kitshn:
-    uses: Yarden-zamir/kitshn/.github/workflows/kitshn-deploy.yml@main
-    secrets: inherit
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [club, demo]
+    environment: ${{ matrix.target == 'club' && 'prod' || '' }}
+    concurrency: kitshn-${{ github.repository }}-${{ matrix.target }}
+    env:
+      KITSHN_SERVER: https://kitshn.yarden-zamir.com
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Verify the CLI for the deployed Kitshn service
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(curl -fsSL "$KITSHN_SERVER/deploy/version")
+          [[ "$version" =~ ^[0-9a-f]{12}$ ]] || exit 1
+          cd "$RUNNER_TEMP"
+          gh release download "edge-$version" -R Yarden-zamir/kitshn -p kitshn.mjs -p SHA256SUMS
+          grep ' kitshn.mjs$' SHA256SUMS | sha256sum -c -
+      - name: Collect only the club settings required by Compose
+        if: matrix.target == 'club'
+        env:
+          CLUB_BASE_URL: ${{ secrets.KITSHN_BASE_URL || vars.KITSHN_BASE_URL }}
+          CLUB_SECRET_KEY: ${{ secrets.KITSHN_SECRET_KEY || vars.KITSHN_SECRET_KEY }}
+          CLUB_GOOGLE_CLIENT_ID: ${{ secrets.KITSHN_GOOGLE_CLIENT_ID || vars.KITSHN_GOOGLE_CLIENT_ID }}
+          CLUB_GOOGLE_CLIENT_SECRET: ${{ secrets.KITSHN_GOOGLE_CLIENT_SECRET || vars.KITSHN_GOOGLE_CLIENT_SECRET }}
+          CLUB_VAPID_PRIVATE_KEY_B64: ${{ secrets.KITSHN_VAPID_PRIVATE_KEY_B64 || vars.KITSHN_VAPID_PRIVATE_KEY_B64 }}
+          CLUB_VAPID_PUBLIC_KEY_B64: ${{ secrets.KITSHN_VAPID_PUBLIC_KEY_B64 || vars.KITSHN_VAPID_PUBLIC_KEY_B64 }}
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const names = Object.keys(process.env).filter(k => k.startsWith('CLUB_'));
+          const secrets = Object.fromEntries(names.map(k => ['KITSHN_' + k.slice(5), process.env[k]]));
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/club.json', JSON.stringify({ secrets }), { mode: 0o600, flag: 'wx' });
+          JS
+      - name: Deploy the club
+        if: matrix.target == 'club'
+        env:
+          KITSHN_PARAMS_JSON: ${{ runner.temp }}/club.json
+        run: node "$RUNNER_TEMP/kitshn.mjs" deploy --app app
+      - name: Deploy the private hook Worker before the demo site
+        if: matrix.target == 'demo'
+        run: |
+          node "$RUNNER_TEMP/kitshn.mjs" deploy --app demoapi
+          node "$RUNNER_TEMP/kitshn.mjs" deploy --app clubdemo

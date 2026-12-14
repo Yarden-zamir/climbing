@@ -1,5 +1,5 @@
 // The demo API Worker. It does only what an Active Site cannot: fetch a Google Photos page (`/get-meta`) and send Web
-// Push with the club's VAPID keys (`/push*`). Its only caller is the demo site: each route is a hook of the site
+// Push with the demo's VAPID keys (`/push*`). Its only caller is the demo site: each route is a hook of the site
 // (kitshn.recipe.ts), which kitshn calls with the Worker card's own Access token and the `kitshn` envelope.
 import { fetchMeta, type Fetcher } from "./meta.ts";
 import {

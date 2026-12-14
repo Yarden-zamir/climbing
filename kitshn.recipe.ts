@@ -1,4 +1,4 @@
-import { action, cfApp, compose, defineApps, param, site, value } from "kitshn";
+import { action, cfApp, compose, defineApps, param, secret, site, value } from "kitshn";
 import { demoData, demoHooks } from "./demo/site.recipe.ts";
 
 /**
@@ -10,6 +10,16 @@ const DEMO_API_CARD = "app-climbing-999493699-demoapi-prod";
 // request previews. Open to everyone through its Room on the kitshn map, as before. The key `app` keeps its card.
 const app = compose({
   hostname: ["climbing", "onion-climbers.com"],
+  // Each deployment replaces the repository parameter list. The club still requires these
+  // settings after a demo deployment, including for a restart from the map.
+  env: {
+    BASE_URL: secret.string({ minLength: 1, preview: false }),
+    SECRET_KEY: secret.string({ minLength: 1, preview: false }),
+    GOOGLE_CLIENT_ID: secret.string({ minLength: 1, preview: false }),
+    GOOGLE_CLIENT_SECRET: secret.string({ minLength: 1, preview: false }),
+    VAPID_PRIVATE_KEY_B64: secret.string({ minLength: 1, preview: false }),
+    VAPID_PUBLIC_KEY_B64: secret.string({ minLength: 1, preview: false }),
+  },
   // Keep Kitshn's paused backup of /data, including DuckDB and its WAL. A dump command skips the pause.
   actions: {
     health: action({
@@ -44,7 +54,7 @@ const demoapi = cfApp({
 
 // A new key and origin keep the old private site's database, uploads and browser caches private.
 const clubdemo = site({
-  suggest: { wires: [{ who: "everyone", level: "view" }] },
+  // First deploy privately. Grant public view on this card after checking the active request limits.
   output: "demo/dist",
   build: "sh demo/build-site.sh",
   hostname: "climbing-club-demo",

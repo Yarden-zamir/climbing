@@ -58,7 +58,13 @@ if (page === "/auth/logout") {
     form.elements.email.focus();
   };
   if (sessionStorage.getItem(pending)) requested();
-  if (params.has("retry")) status.textContent = "This session has no member access. Sign in again with an approved email.";
+  const signOut = document.querySelector("#sign-out");
+  if (params.has("retry")) {
+    signOut.hidden = false;
+    status.textContent = "This session has no member access. Sign out, then sign in with an approved email.";
+  } else {
+    kitshn.me().then(user => { signOut.hidden = !user.signedIn; }).catch(() => { signOut.hidden = false; });
+  }
   form.onsubmit = async event => {
     event.preventDefault();
     const button = form.querySelector("button");

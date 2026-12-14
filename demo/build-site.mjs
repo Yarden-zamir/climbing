@@ -68,7 +68,10 @@ export function addPageScripts(html, file) {
       .replace("Send notifications to all users or manage user notification settings",
         "Send a text announcement to all subscribers or selected authors. Each device controls its own preferences.");
     html = html.replace('<div id="dashboard" class="admin-section active">', `$&
-      <section id="requests" hidden><h2>Join requests</h2><p role="status"></p><button id="clear-invalid" hidden></button><ul></ul></section>`);
+      <section id="requests" hidden><h2>Join requests</h2><p role="status"></p><button id="clear-invalid" hidden></button><ul></ul>
+        <button id="first-requests" hidden>First page</button>
+        <button id="next-requests" hidden>Next requests</button>
+      </section>`);
   }
   if (file === "privacy.html") {
     html = html
@@ -115,6 +118,7 @@ function handoverPage(title, script, text) {
 }
 
 const login = handoverPage("Club demo", true, `<p role="status"></p>
+    <p id="sign-out" hidden><a href="/auth/logout">Sign out to switch accounts</a></p>
     <button id="change-email" hidden>Use another email</button>
     <form>
       <h2>Request access</h2>

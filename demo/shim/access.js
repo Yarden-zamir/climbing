@@ -24,9 +24,16 @@ export async function showRequests(kitshn, section) {
   const requests = kitshn.collection("requests");
   const list = section.querySelector("ul");
   const status = section.querySelector("p");
-  async function refresh() {
+  const first = section.querySelector("#first-requests");
+  const next = section.querySelector("#next-requests");
+  first.onclick = () => refresh();
+  async function refresh(cursor) {
+    first.disabled = next.disabled = true;
     try {
-      const page = await requests.list({ limit: 50 });
+      const page = await requests.list({ limit: 50, cursor });
+      first.hidden = !cursor;
+      next.hidden = !page.cursor;
+      next.onclick = () => refresh(page.cursor);
       list.replaceChildren();
       status.textContent = page.rows.length
         ? "Verify each email first. In Kitshn, grant the member use on climbing-club-demo only. Remove the request after you decide."
@@ -68,6 +75,8 @@ export async function showRequests(kitshn, section) {
       }
     } catch {
       status.textContent = "Could not load requests. Refresh and try again.";
+    } finally {
+      first.disabled = next.disabled = false;
     }
   }
   section.hidden = false;

@@ -718,9 +718,9 @@ export function createApi(kitshn, env) {
           if (Object.entries(fresh).every(([key, value]) => row.data[key] === value)) continue;
           await patch("albums", row, fresh);
           updated += 1;
-        } catch {
-          errors += 1;
+        } catch (error) {
           if (error.status === 429) throw error;
+          errors += 1;
         }
       }
       return ok({ success: true, message: "Album metadata refresh completed", refreshed_albums: updated, updated, errors });

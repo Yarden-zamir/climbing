@@ -8,18 +8,26 @@ The public demo uses the club frontend and a separate Kitshn Active Site. The pr
 | `demoapi` at `climbing-demo-api` | Google Photos metadata and Web Push | Keep the Worker private |
 | Previous site at `climbing-demo` | Private imports, uploads and browser sessions | Keep private. Never reuse its card or hostname for the public demo |
 
+## Deployment isolation
+
+GitHub deploys the club and the demo on separate runners. Only the club runner receives the six settings required by Compose. It passes them to `deploy --app app`. The demo runner deploys `demoapi` before `clubdemo` without a parameter file. Never pass club settings to a combined deploy. Kitshn forwards the same parameters to every selected Worker and Compose app.
+
+Check the Worker binding names after deployment. Expect only the demo VAPID private key and subject, the push KV namespace and Kitshn Access settings. If the old private demo previously subscribed with a different key, its members may need to resubscribe. Leave the real club's key and subscriptions alone.
+
 ## First deploy
 
-1. Approve a **new** card for `clubdemo`. Inspect the destination Room and all inherited Wires. Exclude untrusted writers. Grant `everyone` only `view`.
+1. Approve a **new** card for `clubdemo`. Inspect the destination Room and all inherited Wires. Exclude untrusted writers. Leave public access off until step 4. Then grant `everyone` only `view`.
 2. Check the actual deployment identity, including the GitHub Actions OIDC leaf. It needs `control` on `clubdemo` and at least `use` for `site.hook` on `app-climbing-999493699-demoapi-prod`. Keep the grant after deployment. Kitshn checks the grantor on each hook delivery.
 3. Keep `demoapi` behind Kitshn Access. Only the hook service and trusted operators need direct access. The Worker trusts the hook envelope. Keep its own VAPID key and KV binding. Deploy the Worker before the new site.
-4. Before public traffic, apply an edge rate limit to POST requests on the new host at `/_kitshn/data/requests`. Include requests with query strings. Where supported, cap bodies at 1 KiB. Verify a normal request and a rate refusal. See [Request limits](#request-limits).
+4. Keep the new card private until the deployed Kitshn version supports collection limits. Verify that the active `requests` configuration matches the [recipe](site.recipe.ts). Check a normal submission, an oversized body and a rate refusal on a disposable copy. Open guest access only after these checks.
 5. Check all public pages in a signed-out browser. Check that the old site still requires Access. Confirm that the real club has no demo rows or devices.
 6. Test the flow below with a synthetic identity. Verify one upload and a notification from an installed PWA. Revoke access and confirm that the next push reveals no content. Remove the test upload, request and subscription.
 
 Do not import a database. The build generates fictional artwork and rows. A visit creates no rows or preference keys. The public build excludes the club photo folder and import tool.
 
 ## Join and sign in
+
+![Guest request, confirmation and owner inbox with a fictional applicant](docs/approval.jpg)
 
 1. Choose **Join the demo** or start a form and follow **Sign in**. Submit the email you plan to use. The tab remembers that you sent a request. It cannot check the decision.
 2. In **Admin Panel → Dashboard → Join requests**, verify the address with the applicant. Only administrators with `control` can read or delete requests.
@@ -32,9 +40,9 @@ To revoke access, remove the grant on the Kitshn map. Removing an inbox entry ha
 
 ### Request limits
 
-The form validates the email and waits a minute between submissions in a tab. Random row IDs avoid an email lookup. Direct collection writes bypass those browser checks. Kitshn permits anonymous creates on this collection and has no per-collection rate limit, Turnstile or email schema. Its hooks require at least `use`, so they cannot accept guest requests.
+The form checks the email and waits a minute between submissions in a tab. The site also limits direct creates to three attempts a minute per visitor and 30 a minute in total. Bodies over 1 KiB return 413. Additional attempts return 429. The in-memory counters can reset when the service restarts or the site goes idle. These limits do not verify the email address.
 
-Treat requests as unverified input. Monitor the inbox and the SQLite write budget. The dashboard shows 50 rows at a time and can remove invalid entries in that batch. At 10,000 rows new requests fail until an administrator clears space.
+Treat requests as unverified input. Monitor the inbox and the SQLite write budget. The dashboard shows 50 rows at a time. Choose **Next requests** to see more entries or clear invalid entries in the current batch. At 10,000 rows new requests fail until an administrator clears space.
 
 ## Member data and notifications
 

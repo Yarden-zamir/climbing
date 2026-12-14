@@ -213,6 +213,23 @@ describe("albums", () => {
     expect(site.get("locations", await rowId("location", "New wall")).data.name).toBe("New wall");
   });
 
+  it("counts a missing album, continues to the next and stops on a rate limit", async () => {
+    const { site, call } = setup(ADMIN, samples);
+    site.add("albums", { url: "https://photos.app.goo.gl/a2" });
+    const hook = site.hook;
+    site.hook = (name, payload) => payload.url.endsWith("/a1")
+      ? delivered({ ok: false, status: 404 }) : hook(name, payload);
+    const refresh = () => call("POST", "/api/admin/refresh-metadata");
+    expect(await refresh()).toMatchObject({ status: 200, body: { errors: 1, updated: 1 } });
+    let calls = 0;
+    site.hook = () => {
+      calls++;
+      throw Object.assign(new Error("Slow down"), { status: 429 });
+    };
+    expect(await refresh()).toMatchObject({ status: 429 });
+    expect(calls).toBe(1);
+  });
+
   it("edits metadata with a new climb day and deletes", async () => {
     const { site, call } = setup();
     await call("POST", "/api/albums/edit-metadata", { album_url: "https://photos.app.goo.gl/a1", title: "Renamed", date: "Feb 2, 2025", location: "" });

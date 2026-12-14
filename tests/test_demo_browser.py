@@ -61,7 +61,7 @@ def open_demo(browser, out, width=1200):
                   login: next => location.href = "/_kitshn/login?next=" + encodeURIComponent(next),
                   logout: () => location.href = "/_kitshn/logout",
                   collection: name => ({
-                    list: () => get("/_kitshn/data/" + name),
+                    list: ({cursor} = {}) => get("/_kitshn/data/" + name + (cursor ? "?cursor=" + cursor : "")),
                     add: data => fetch("/_kitshn/data/" + name, { method: "POST", body: JSON.stringify(data) }),
                     delete: id => fetch("/_kitshn/data/" + name + "/" + id, { method: "DELETE" }),
                   }),
@@ -95,7 +95,12 @@ def open_demo(browser, out, width=1200):
                 if route.request.method == "DELETE":
                     state["requests"].pop(int(path.split("/")[-1]))
                     return route.fulfill(status=204)
-                return route.fulfill(json={"rows": [{"id": str(i), "data": d} for i, d in enumerate(state["requests"])]})
+                start = int(parse_qs(url.query).get("cursor", ["0"])[0])
+                end = start + 50
+                return route.fulfill(json={
+                    "rows": [{"id": str(i), "data": d} for i, d in enumerate(state["requests"][start:end], start)],
+                    "cursor": str(end) if end < len(state["requests"]) else None,
+                })
             return route.fulfill(json={"rows": []})
         asset = out / path.lstrip("/")
         if asset.is_dir():
@@ -152,6 +157,37 @@ def test_guest_request_approval_return_revocation_and_logout(demo):
     page.wait_for_url(ORIGIN + "/")
     assert not state["signedIn"]
     assert page.evaluate("keys => keys.every(key => !localStorage.getItem(key))", keys)
+    assert state["errors"] == []
+    page.context.close()
+
+
+def test_revoked_session_can_sign_out_from_login(demo):
+    page, state = open_demo(*demo, width=390)
+    page.goto(ORIGIN + "/auth/login")
+    expect(page.locator("#sign-out")).to_be_hidden()
+    state["signedIn"] = True
+    page.goto(ORIGIN + "/auth/return")
+    page.wait_for_url("**/auth/login?retry=1*")
+    expect(page.locator("[role=status]")).to_contain_text("no member access")
+    expect(page.locator("#sign-out")).to_be_visible(timeout=1500)
+    page.click("#sign-out a")
+    page.wait_for_url(ORIGIN + "/")
+    assert not state["signedIn"]
+    assert state["errors"] == []
+    page.context.close()
+
+
+def test_admin_can_reach_requests_beyond_the_first_page(demo):
+    page, state = open_demo(*demo, width=390)
+    state.update(signedIn=True, approved=True, control=True, requests=[{"email": f"guest{i}@example.test"} for i in range(51)])
+    page.goto(ORIGIN + "/admin")
+    expect(page.locator("#requests li")).to_have_count(50)
+    page.click("#next-requests")
+    expect(page.locator("#requests li")).to_have_count(1)
+    expect(page.locator("#requests li")).to_contain_text("guest50@example.test")
+    expect(page.locator("#next-requests")).to_be_hidden()
+    page.click("#first-requests")
+    expect(page.locator("#requests li")).to_have_count(50)
     assert state["errors"] == []
     page.context.close()
 
