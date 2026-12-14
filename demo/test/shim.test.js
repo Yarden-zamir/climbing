@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import "../shim.js";
 
 // demo/shim.js is the classic script that the pages load first; without a window it only defines its pure helpers.
@@ -41,5 +41,26 @@ describe("the requests that the shim answers", () => {
   it("are the API, the album preview and the old image paths", () => {
     expect(["/api/crew", "/api/albums/enriched", "/get-meta", "/images/meme/1", "/albums/static/albums.json"].every(isApiPath)).toBe(true);
     expect(["/_kitshn/data/crew", "/static/js/api.js", "/get-metadata", "/crew"].some(isApiPath)).toBe(false);
+  });
+});
+
+describe("face resize", () => {
+  it.each(["image/png", "image/webp", null])("handles %s from the canvas and always releases the bitmap", async type => {
+    const bitmap = { width: 1024, height: 512, close: vi.fn() };
+    const canvas = {
+      getContext: () => ({ drawImage() {} }),
+      toBlob: done => done(type && new Blob(["face"], { type })),
+    };
+    vi.stubGlobal("createImageBitmap", async () => bitmap);
+    vi.stubGlobal("document", { createElement: () => canvas });
+    try {
+      const result = globalThis.__demoShim.shrinkFace({ name: "photo.jpg" });
+      if (type) expect(await result).toMatchObject({ name: "photo." + type.split("/")[1], type });
+      else await expect(result).rejects.toThrow("Could not resize");
+      expect(bitmap.close).toHaveBeenCalledTimes(1);
+      expect(canvas).toMatchObject({ width: 256, height: 128 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

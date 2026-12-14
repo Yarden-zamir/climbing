@@ -1,101 +1,71 @@
-# Serverless demo
+# Public club demo
 
-The demo runs the club app with no server and no database of its own. It lives on two kitshn cards in the Room Private, so only the owner sees it. The production app (`app` in `kitshn.recipe.ts`, onion-climbers.com) stays as it is and shares nothing with the demo.
+The public demo uses the club frontend and a separate Kitshn Active Site. The production Compose app keeps its DuckDB, Google OAuth, keys and devices.
 
-| App key | Card | What it does |
+| App or address | Purpose | Access |
 | --- | --- | --- |
-| `demo` | Active Site at `climbing-demo` | The club app's own pages from `static/`, the rows and the uploads. It replaces DuckDB, the image store and the API routes. |
-| `demoapi` | Worker at `climbing-demo-api` | Two jobs that a site cannot do: `/get-meta` (read a Google Photos album page) and Web Push with VAPID keys. |
+| `clubdemo` at `climbing-club-demo` | Public pages, member data and join requests | Give `everyone` only `view` |
+| `demoapi` at `climbing-demo-api` | Google Photos metadata and Web Push | Keep the Worker private |
+| Previous site at `climbing-demo` | Private imports, uploads and browser sessions | Keep private. Never reuse its card or hostname for the public demo |
 
-## The pages
+## Deployment isolation
 
-The demo serves the club app's `static/` frontend unchanged, so it looks and behaves as onion-climbers.com: the same pages, animations, modals, Leaflet map, Cropper and emoji picker. `demo/build-site.sh` copies `static/` into `demo/dist`, writes each HTML route of `main.py` at its clean path (`/` and `/crew` are the crew page), and puts `demo/shim.js` first in every `<head>`.
+GitHub deploys the club and the demo on separate runners. Only the club runner receives the six settings required by Compose. It passes them to `deploy --app app`. The demo runner deploys `demoapi` before `clubdemo` without a parameter file. Never pass club settings to a combined deploy. Kitshn forwards the same parameters to every selected Worker and Compose app.
 
-`demo/shim.js` stands in for the FastAPI server in the browser:
+Check the Worker binding names after deployment. Expect only the demo VAPID private key and subject, the push KV namespace and Kitshn Access settings. If the old private demo previously subscribed with a different key, its members may need to resubscribe. Leave the real club's key and subscriptions alone.
 
-- It answers every `fetch` of `/api/*` and `/get-meta` with `demo/shim/api.js`, which reads and writes the Active Site through `/_kitshn/sdk.js` and answers in the JSON shape of each route in `routes/`.
-- It turns the image paths of the old server into real URLs before the browser requests them: `/images/climber/<name>/face` and `/images/meme/<id>` become the row's image, `/get-image?url=` becomes the sized Google Photos URL, and `/api/profile-picture/<id>` becomes an initials avatar.
-- When someone else changes a row, the live socket tells the page, and the page refreshes its list as it does when the club app's service worker reports a change.
+## First deploy
 
-`demo/sw.js` replaces the club app's `sw.js` at `/sw.js`. It keeps the push and notification click handlers and caches nothing, so no cached page or answer outlives a deploy or a sign-out.
+1. Approve a **new** card for `clubdemo`. Inspect the destination Room and all inherited Wires. Exclude untrusted writers. Leave public access off until step 4. Then grant `everyone` only `view`.
+2. Check the actual deployment identity, including the GitHub Actions OIDC leaf. It needs `control` on `clubdemo` and at least `use` for `site.hook` on `app-climbing-999493699-demoapi-prod`. Keep the grant after deployment. Kitshn checks the grantor on each hook delivery.
+3. Keep `demoapi` behind Kitshn Access. Only the hook service and trusted operators need direct access. The Worker trusts the hook envelope. Keep its own VAPID key and KV binding. Deploy the Worker before the new site.
+4. Keep the new card private until the deployed Kitshn version supports collection limits. Verify that the active `requests` configuration matches the [recipe](site.recipe.ts). Check a normal submission, an oversized body and a rate refusal on a disposable copy. Open guest access only after these checks.
+5. Check all public pages in a signed-out browser. Check that the old site still requires Access. Confirm that the real club has no demo rows or devices.
+6. Test the flow below with a synthetic identity. Verify one upload and a notification from an installed PWA. Revoke access and confirm that the next push reveals no content. Remove the test upload, request and subscription.
 
-`/auth/login` and `/auth/logout` hand over to kitshn's sign-in. The demo has no API tokens and no `/docs`: the token menu explains that.
+Do not import a database. The build generates fictional artwork and rows. A visit creates no rows or preference keys. The public build excludes the club photo folder and import tool.
 
-## How the parts map
+## Join and sign in
 
-| Club app | Demo |
-| --- | --- |
-| Tables `albums`, `album_crew` | Collection `albums`; the crew is a list of names in each row |
-| Tables `climbers`, `climber_skills`, `climber_achievements`, `climber_tags` | Collection `crew`; skills, achievements and tags are lists in each row |
-| Tables `memes`, `images` | Collection `memes` and the site's uploads (crew faces shrink to 256 px WebP in the browser) |
-| Tables `locations`, `location_attributes` | Collection `locations`; the attributes are an object in each row |
-| Derived climbs, levels and "new" badges (`store.py`) | `demo/shim/model.js`, from the rows in the browser |
-| Tables `skills`, `achievements`, `attribute_keys` | Every name that a row holds, plus the custom ones in `catalog` of the site's state document |
-| Table `users` | `people` of the state document: each member's name, written on a visit |
-| Table `user_preferences` | The personal key `preferences` of each member |
-| Roles and ownership (`permissions.py`) | kitshn Wires: `use` adds rows (role `user`), the author edits its own rows, `control` is the admin. A reader with only `view` shows as `pending` |
-| Google sign-in (`auth.py`) | Cloudflare Access in front of the site; `/api/auth/user` comes from `kitshn.me()` |
-| `/get-meta` (`utils/metadata_parser.py`) | Hook `meta` to the Worker's `/get-meta` |
-| `routes/notifications.py` | Hooks `push`, `notify` and `broadcast` to the Worker; devices live in the Worker's KV namespace `PUSH_DEVICES` |
-| Daily metadata refresh (`utils/background_tasks.py`) | **Refresh Album Metadata** on the Admin page |
-| **Export Database** on the Admin page | A JSON file in the format of `scripts/demo_export.py`, without images |
+![Guest request, confirmation and owner inbox with a fictional applicant](docs/approval.jpg)
 
-Each Worker route is a hook of the site. kitshn calls the Worker with the Worker card's own Access token and puts the caller in the body. So the Worker never trusts the page for who did what, and no page talks to the Worker directly.
+1. Choose **Join the demo** or start a form and follow **Sign in**. Submit the email you plan to use. The tab remembers that you sent a request. It cannot check the decision.
+2. In **Admin Panel → Dashboard → Join requests**, verify the address with the applicant. Only administrators with `control` can read or delete requests.
+3. In Kitshn, select or create the intended Member. Grant full `use` on the new site only. Tell the applicant your decision separately. The demo sends no approval email. Remove the request to clear the inbox.
+4. After approval, choose **Sign in with Cloudflare Access** in the same tab. Complete any passkey prompt. Access denies unapproved emails before the demo gets a callback. Use Back if Access refuses you.
+5. The demo checks membership and restores the local path, query and fragment. It reopens the blocked form once. It saves no files or form contents.
+6. Sign out through the profile menu. The demo clears the profile, request status, pending action and notification flags. It also attempts to unsubscribe the current browser.
 
-Pages report an event with the queued hook `notify` after they add a row. A `site.submitted` subscription cannot do this: a subscription runs an op or a machine command, and no op calls a Worker. An `http` Action cannot call a host of kitshn's own zone either.
+To revoke access, remove the grant on the Kitshn map. Removing an inbox entry has no effect on membership. A session that still identifies the person without `use` sees samples and a sign-out link. Kitshn evaluates `author | control` separately from read access. Until the old session ends, the platform still permits author changes to known rows and deletion of owned uploads. End the Access session as well for immediate removal of author rights.
 
-The Worker fetches only the Google Photos hosts that `utils/metadata_parser.py` allows. It also refuses private, loopback and link-local addresses, credentials, ports and plain http. It checks each redirect hop before it follows it.
+### Request limits
 
-## Set it up
+The form checks the email and waits a minute between submissions in a tab. The site also limits direct creates to three attempts a minute per visitor and 30 a minute in total. Bodies over 1 KiB return 413. Additional attempts return 429. The in-memory counters can reset when the service restarts or the site goes idle. These limits do not verify the email address.
 
-The first deploy of each card needs the owner's approval. The demo cards deploy only from `main`.
+Treat requests as unverified input. Monitor the inbox and the SQLite write budget. The dashboard shows 50 rows at a time. Choose **Next requests** to see more entries or clear invalid entries in the current batch. At 10,000 rows new requests fail until an administrator clears space.
 
-1. Merge the pull request. The workflow `kitshn` deploys `app` as before, and asks the owner to create `demoapi` and `demo`.
-2. Open each `/ask` link from the workflow log and approve it. Keep the Room Private and add no Wire for `everyone`.
-3. Make a VAPID key pair for the demo, and put its private key on the Worker card. Do not reuse the keys of `app`: its devices subscribed with them. Run this from the repo root, and replace `<demoapi card id>` with the id that the map shows for `climbing-demo-api`. The script writes `keys/` into the current folder, so the commands run it in an empty temporary folder.
+## Member data and notifications
 
-   ```sh
-   repo="$PWD"; cd "$(mktemp -d)"
-   uv run --project "$repo" "$repo/scripts/generate_vapid_keys.py" > /dev/null
-   base64 < keys/private_key.pem | tr -d '\n' | kitshn vault set <demoapi card id> VAPID_PRIVATE_KEY_B64
-   cd "$repo"
-   ```
+The public examples are read-only. Use test data only. Sample map points are fictional. The dashboard, resource lists and export count saved rows only. The admin user list contains the current account and row authors. Manage actual roles in Kitshn.
 
-4. Redeploy the Worker so that it gets the key: `kitshn redeploy <demoapi card id>`.
+Crew, albums, memes, locations, the catalog and uploads require `use` to read. Only administrators edit the catalog. Preferences use personal KV at `/_kitshn/kv/me/preferences`. Kitshn also enables shared KV with public reads and member writes. Never put member data there. The demo uses no shared keys, live presence or shared state.
 
-5. Set `DEMO_API_CARD` in `kitshn.recipe.ts` to the same card id, and merge that change. The next deploy adds the hooks to the site.
+The `meta` hook accepts 30 calls per member per minute and 4 KiB per request. The Worker limits upstream HTML to 2 MB and allows eight seconds for the fetch. Kitshn returns only the first 2,048 characters of a hook reply. The Worker shortens large previews and refuses oversized results instead of returning partial links. The `notify` hook allows 20 events per member per minute. Kitshn also caps each hook at ten times its per-member rate across the site.
 
-Until step 5, the demo works without album previews and without push.
+The Worker separates devices by site. The old private site keeps its original device prefix and push format. The public site sends only a random receipt. The Worker stores details and recipients in private KV for up to 24 hours. The service worker requests details through the `use`-only push hook. The Worker checks the site, recipient, device and preferences. It uses a public app icon. Announcements support text for all subscribers or selected authors. Device statistics cover this browser only. The demo keeps no delivery history.
 
-## Load the club's data
+A revoked device can still receive opaque receipts until it unsubscribes or the push service retires it. The device cannot fetch new details without a live grant. Offline sessions, expired cookies and KV propagation delays can suppress a notification. Some browsers display a generic background update. Revocation cannot recall text or shared album links already delivered. The service worker caches no private responses.
 
-1. Copy the production database to your computer. The export opens it read-only.
-2. Write the export folder:
-
-   ```sh
-   uv run scripts/demo_export.py --db climbing.duckdb --out demo-export
-   ```
-
-3. Open the demo's **Admin** page, and pick the folder `demo-export` on the card **Import from the club database** (`demo/admin-import.js`, which the build adds to the club app's Admin page).
-
-The import adds only rows that the site does not hold yet, so a second run adds nothing. Users, push devices, API tokens and preferences stay behind.
-
-## Work on it
+## Local checks
 
 ```sh
-cd demo
-npm ci
-npm test            # the Worker in workerd; the API adapter, the model, the shim and the build in Node
-npm run typecheck
-```
-
-Change the demo in `demo/` only: the pages are `static/` of the club app, so a change there reaches both. When a route of `routes/` changes its JSON, change its answer in `demo/shim/api.js` too.
-
-Run the site with local data:
-
-```sh
+npm ci --prefix demo
+npm --prefix demo test
+npm --prefix demo run typecheck
 sh demo/build-site.sh
-kitshn try --app demo --port 8790
+uv run pytest -q tests/test_demo_browser.py tests/test_club_checks.py
+kitshn check
+KITSHN_TRY_AS=anonymous kitshn try --app clubdemo --port 8790 --no-build
 ```
 
-`kitshn try` builds nothing, so run `demo/build-site.sh` again after each change. It also prints hook calls instead of sending them, so album previews and push need the deployed Worker. `kitshn try` cannot run the Worker: it passes the TypeScript entry to workerd as it is. The tests run the Worker in workerd instead.
+Use `use` or `owner` for member and administrator previews. The synthetic `view` identity models a session without current membership. A new applicant stays anonymous. The local preview has no Access redirects or hook delivery. The browser tests intercept requests and simulate Access. The Worker tests use local workerd fixtures. Verify real Access, passkeys, map tiles, hooks and Web Push separately after deployment.

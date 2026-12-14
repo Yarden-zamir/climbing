@@ -1,12 +1,9 @@
-"""Export the club's DuckDB into a folder that the demo Active Site imports (demo/README.md).
-
-Opens the database read-only, so it is safe to point at a copy of production data:
+"""Export a read-only DuckDB copy for the legacy private site.
 
     uv run scripts/demo_export.py --db /path/to/climbing.duckdb --out demo-export
 
-The folder holds export.json and images/: crew faces and memes as files. The admin page of the demo site
-(Import) reads the folder in the browser, uploads the images and adds the rows. Users, push devices, API tokens and
-preferences stay behind: the demo gets its people from kitshn and its push devices from the demo Worker.
+The output contains club content, faces and memes. Keep it private and outside the public demo.
+The public site uses fictional samples and has no import page.
 """
 
 import argparse

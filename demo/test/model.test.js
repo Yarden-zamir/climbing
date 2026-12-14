@@ -127,7 +127,7 @@ describe("the signed-in person (routes/auth.py)", () => {
     const me = (level) => ({ signedIn: true, principalId: "p-1", name: "Ari Levi", canUse: level !== "view", canControl: level === "control" });
     expect(authUserOf(me("control")).user).toMatchObject({ id: "p-1", name: "Ari Levi", role: "admin", picture: "/api/profile-picture/p-1", permissions: { can_manage_users: true } });
     expect(authUserOf(me("use")).user).toMatchObject({ role: "user", permissions: { can_create_albums: true, can_edit_all_resources: false } });
-    expect(authUserOf(me("view")).user).toMatchObject({ role: "pending", permissions: { can_create_albums: false } });
+    expect(authUserOf(me("view"))).toEqual({ authenticated: false, user: null });
     expect(authUserOf({ signedIn: false })).toEqual({ authenticated: false, user: null });
   });
 });

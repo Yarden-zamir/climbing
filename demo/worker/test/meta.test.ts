@@ -114,6 +114,14 @@ describe("fetchMeta", () => {
     expect(calls).toHaveLength(6);
   });
 
+  it("returns a readable failure if the album stream stops after headers", async () => {
+    const interrupted = new ReadableStream<Uint8Array>({
+      pull(controller) { controller.error(new Error("connection closed")); },
+    });
+    const result = await fetchMeta("https://photos.google.com/share/test", async () => new Response(interrupted), NOW);
+    expect(result).toEqual({ ok: false, status: 502, error: "Could not finish reading the Google Photos page." });
+  });
+
   it("names the reason of an upstream refusal", async () => {
     const { fetcher } = recorder({ "https://photos.google.com/gone": () => new Response("", { status: 404 }) });
     expect(await fetchMeta("https://photos.google.com/gone", fetcher)).toEqual({

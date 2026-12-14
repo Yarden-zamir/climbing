@@ -33,7 +33,10 @@ export type Notification = {
   readonly data: Readonly<Record<string, string>>;
 };
 
-const DEVICE_PREFIX = "device:";
+// Keep the existing private site's subscriptions in place. Every other site gets its own namespace.
+const PRIVATE_SITE = "app-climbing-999493699-demo-prod";
+const devicePrefix = (cardId: string) =>
+  cardId === PRIVATE_SITE ? "device:" : `site:${encodeURIComponent(cardId)}:device:`;
 const ICON = "/static/favicon/android-chrome-192x192.png";
 const BADGE = "/static/favicon/favicon-32x32.png";
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -61,7 +64,7 @@ export function notificationOf(event: SiteEvent, creator: string): { type: Event
           badge: BADGE,
           tag: cut(`album_created:${event.url}`, 200),
           requireInteraction: false,
-          data: { url: `/?album=${encodeURIComponent(event.url)}` },
+          data: { url: `/albums?album=${encodeURIComponent(event.url)}` },
         },
       };
     }
@@ -139,31 +142,31 @@ export async function vapidKeys(privateKeyB64: string, subject: string): Promise
   return { subject, publicKey: base64Url(raw), privateKey: jwk.d };
 }
 
-async function deviceKey(endpoint: string): Promise<string> {
+async function deviceKey(cardId: string, endpoint: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint)));
-  return DEVICE_PREFIX + [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return devicePrefix(cardId) + [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function saveDevice(kv: KVNamespace, device: Device): Promise<void> {
-  await kv.put(await deviceKey(device.subscription.endpoint), JSON.stringify(device));
+export async function saveDevice(kv: KVNamespace, cardId: string, device: Device): Promise<void> {
+  await kv.put(await deviceKey(cardId, device.subscription.endpoint), JSON.stringify(device));
 }
 
-export async function deleteDevice(kv: KVNamespace, endpoint: string): Promise<boolean> {
-  const key = await deviceKey(endpoint);
+export async function deleteDevice(kv: KVNamespace, cardId: string, endpoint: string): Promise<boolean> {
+  const key = await deviceKey(cardId, endpoint);
   if ((await kv.get(key)) === null) return false;
   await kv.delete(key);
   return true;
 }
 
-export async function readDevice(kv: KVNamespace, endpoint: string): Promise<Device | null> {
-  return kv.get<Device>(await deviceKey(endpoint), "json");
+export async function readDevice(kv: KVNamespace, cardId: string, endpoint: string): Promise<Device | null> {
+  return kv.get<Device>(await deviceKey(cardId, endpoint), "json");
 }
 
-async function allDevices(kv: KVNamespace): Promise<{ key: string; device: Device }[]> {
+async function allDevices(kv: KVNamespace, cardId: string): Promise<{ key: string; device: Device }[]> {
   const out: { key: string; device: Device }[] = [];
   let cursor: string | undefined;
   do {
-    const page = await kv.list({ prefix: DEVICE_PREFIX, ...(cursor === undefined ? {} : { cursor }) });
+    const page = await kv.list({ prefix: devicePrefix(cardId), ...(cursor === undefined ? {} : { cursor }) });
     for (const { name } of page.keys) {
       const device = await kv.get<Device>(name, "json");
       if (device !== null) out.push({ key: name, device });
@@ -181,26 +184,60 @@ export interface FanOut {
   readonly skipped: number;
 }
 
+const TTL = 24 * 60 * 60;
+const noticeKey = (cardId: string, id: string) => `site:${encodeURIComponent(cardId)}:notice:${id}`;
+interface Notice {
+  readonly expires: number;
+  readonly type: EventType;
+  readonly recipients: readonly string[];
+  readonly notification: Notification;
+}
+
+// The use-only hook checks live membership. Also bind the receipt to the site, subscriber and current opt-in.
+export async function readNotice(kv: KVNamespace, cardId: string, principal: string, endpoint: string, id: string) {
+  const notice = await kv.get<Notice>(noticeKey(cardId, id), "json");
+  if (!notice || notice.expires <= Date.now() || !notice.recipients.includes(principal)) return null;
+  const device = await readDevice(kv, cardId, endpoint);
+  if (device?.principalId !== principal || !device.preferences[notice.type]) return null;
+  return notice.notification;
+}
+
 /** Sends one notification to every device that wants `type`, as send_push_notification_to_subscriptions. */
 export async function fanOut(
   kv: KVNamespace,
+  cardId: string,
   vapid: Vapid,
   type: EventType,
   notification: Notification,
   fetcher: Fetcher,
+  recipients?: readonly string[],
 ): Promise<FanOut> {
   let sent = 0;
   let failed = 0;
   let removed = 0;
-  let skipped = 0;
-  for (const { key, device } of await allDevices(kv)) {
-    if (device.preferences[type] === false) {
-      skipped++;
-      continue;
-    }
+  const devices = await allDevices(kv, cardId);
+  const legacy = cardId === PRIVATE_SITE;
+  const targets = devices.filter(({ device }) => {
+    if (!device.preferences[type]) return false;
+    if (!device.principalId) return legacy && recipients === undefined;
+    return recipients === undefined || recipients.includes(device.principalId);
+  });
+  const skipped = devices.length - targets.length;
+  // The old private site still runs its original service worker. All new sites receive only a random receipt.
+  const id = crypto.randomUUID();
+  if (!legacy && targets.length) {
+    const notice: Notice = {
+      type,
+      expires: Date.now() + TTL * 1000,
+      recipients: [...new Set(targets.map(({ device }) => device.principalId!))],
+      notification: { ...notification, icon: ICON, tag: id },
+    };
+    await kv.put(noticeKey(cardId, id), JSON.stringify(notice), { expirationTtl: TTL });
+  }
+  for (const { key, device } of targets) {
     try {
-      const payload = await buildPushPayload({ data: notification, options: { ttl: 24 * 60 * 60, urgency: "normal" } }, device.subscription, vapid);
-      const response = await fetcher(device.subscription.endpoint, payload);
+      const payload = await buildPushPayload({ data: legacy ? notification : { id }, options: { ttl: TTL, urgency: "normal" } }, device.subscription, vapid);
+      const response = await fetcher(device.subscription.endpoint, { ...payload, redirect: "error" });
       await response.body?.cancel();
       if (response.status === 404 || response.status === 410) {
         await kv.delete(key);

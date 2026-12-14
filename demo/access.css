@@ -1,0 +1,75 @@
+@view-transition { navigation: none; }
+.demo-banner, .demo-access, #requests {
+  color: #ddd;
+  background: #211c29;
+  border: 1px solid #443454;
+  border-radius: 14px;
+  margin: 1rem auto;
+  padding: 1rem;
+  max-width: min(92%, 54rem);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .9rem;
+  padding: .65rem 1rem;
+  font-size: .9rem;
+}
+body:has(.knowledge-stage) { height: 100dvh; display: flex; flex-direction: column; }
+body .knowledge-stage { flex: 1; min-height: 0; }
+#add-album-fab { right: 6.5rem; }
+#edit-album-fab { right: 11rem; }
+.demo-banner a, .demo-access a { color: #65ead9; font-weight: bold; white-space: nowrap; }
+.demo-access { max-width: min(92%, 29rem); padding: clamp(1.1rem, 5vw, 2rem); }
+.demo-access h1 { font-size: 2rem; margin: 0; text-align: left; }
+.demo-access input, .demo-access button, #requests button {
+  box-sizing: border-box;
+  border: 1px solid #876a9d;
+  border-radius: 8px;
+  color: #fff;
+  background: #17141d;
+  font: inherit;
+  margin: .5rem 0;
+  padding: .75rem;
+  width: 100%;
+}
+.demo-access button, #requests button { font-weight: bold; cursor: pointer; }
+.demo-access #sign-in { background: #be95ff; color: #17141d; }
+.demo-access form { border-bottom: 1px solid #51405e; padding-bottom: 1rem; }
+.demo-access [hidden], #requests [hidden], .skill-add-badge[hidden] { display: none !important; }
+body:has(#albums-container):not(:has(.album-card[data-read-only="false"])) #edit-album-fab { display: none; }
+body:has(#edit-album-fab.active) .album-card[data-read-only="true"] { pointer-events: none; opacity: .45; }
+.demo-access h2 { font-size: 1.2rem; }
+.demo-access [role=status] { color: #65ead9; }
+#requests button { width: auto; font-size: .9rem; padding: .5rem; }
+#requests li { margin-bottom: .5rem; }
+@media (max-width: 600px) {
+  .demo-banner { font-size: .8rem; margin: .25rem auto .6rem; }
+  nav .login-btn { font-size: .8rem; padding: .3em; }
+  nav .user-name { display: none; }
+}
+/* The Worker accepts text announcements. Keep the club form fields for its form serializer. */
+#system-notification-form .form-group:has(> #notification-url),
+#system-notification-form .form-section:has(#notification-image, #notification-actions, #advanced-options),
+#system-notification-form .form-actions button[type=button],
+#notifications .notification-admin-actions button[onclick="validateAllSubscriptions()"],
+button[onclick="validateSubscriptions()"] { display: none; }
+#notifications .notification-form-container { background: #211c29; color: #eee; }
+#notifications .form-group :is(input, textarea, select) { background: #17141d; color: #fff; }
+#notifications .form-group label, #notifications .form-help, #notifications .browser-stats-section h5 { color: #ddd; }
+#notifications .notification-admin-actions button { background: #493a62; color: #fff; }
+#notifications .browser-stats .loading { animation: none; border: 0; width: auto; height: auto; color: #ddd; }
+.location-section .location-body { min-width: 0; }
+@media (max-width: 760px) {
+  .location-section .location-body { grid-template-columns: minmax(0, 1fr); }
+  .location-section .albums-scroller { width: 100%; margin-inline: 0; }
+}
+/* Roles and ownership follow the Kitshn map and row authors. */
+#dashboard .stat-card:has(#admin-users), #users tr > :is(:nth-child(3), :nth-child(6), :last-child),
+#resources button[onclick^="adminPanel.openAddOwnerModal"], #resources button[onclick^="adminPanel.removeOwner"],
+.admin-nav-btn[data-section="migration"] { display: none !important; }
+#dashboard .action-card, #skills .action-card, #achievements .action-card { color: #26384d; }
+#users td, #resources td { color: #26384d; }

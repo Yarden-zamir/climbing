@@ -62,8 +62,7 @@ climbing/
 │   │   └── notification-health-manager.js  # Notification debugging
 │   └── ...
 ├── pyproject.toml         # Python dependencies
-├── demo/                  # Serverless demo on kitshn: an Active Site and a tiny Worker (demo/README.md)
-├── demo/                  # Serverless demo on kitshn: Active Site + tiny Worker (demo/README.md)
+├── demo/                  # Public sample club and private metadata and push Worker (demo/README.md)
 ```
 
 ---
@@ -120,6 +119,19 @@ climbing/
 
 ---
 
+## Compose backups and checks
+
+Kitshn backs up the Compose data folder when the installation enables backups. Keep its default pause so the database and write-ahead log stay consistent. A custom dump command skips that pause. Only the application process owns the writable DuckDB file.
+
+The app also makes its own daily snapshots in `/data/backups`. Two manual Kitshn Actions require `control` on the production card.
+
+```sh
+kitshn do <card> health
+kitshn do <card> check_snapshot max_hours=26
+```
+
+The first checks the app through its Unix socket. The second opens the newest local snapshot read-only and checks its age and schema. Set the age limit from 1 to 336 hours. Neither check reads member records into the log. Check Kitshn backup history separately with `kitshn op backup.list '{"cardId":"<card>"}'`.
+
 ## API & Scripts
 
 - **API:**
@@ -167,7 +179,7 @@ Admins can:
 
 ## Deployment
 
-Pushes to `main` run two workflows: `check.yml` (Python compile, JavaScript and inline page script syntax) and `kitshn.yml`, which deploys the `prod` environment to the VPS with [KitSHn](https://github.com/Yarden-zamir/kitshn). `kitshn.md` describes the services, params and operating commands.
+The [checks](.github/workflows/check.yml) cover Python, browser flows, the demo Worker and site. The [deployment workflow](.github/workflows/kitshn.yml) runs on the [production branch](https://github.com/Yarden-zamir/climbing/tree/main). Separate runners deploy the club and the [public demo](demo/README.md#deployment-isolation). Only the club receives the GitHub production settings.
 
 ## Customization
 

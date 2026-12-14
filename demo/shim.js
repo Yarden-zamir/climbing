@@ -9,7 +9,6 @@
 // (globalThis.__demoShim) and then patches nothing.
 (function () {
   "use strict";
-  var INDEX_KEY = "demo_image_index_v1";
   var AUTH_KEY = "auth_user_cache_v1";
   var BROKEN = "data:image/gif;base64,"; // fails to decode, so the page's own onerror fallback runs, with no request
   var API_ROUTES = ["/get-meta"];
@@ -17,12 +16,6 @@
   var hasWindow = typeof window !== "undefined" && typeof document !== "undefined";
 
   var index = { climbers: {}, memes: {} };
-  if (hasWindow) {
-    try {
-      index = Object.assign(index, JSON.parse(localStorage.getItem(INDEX_KEY) || "{}"));
-    } catch (_) {}
-  }
-
   /** sizedImage of demo/shim/model.js (a classic script cannot import it). */
   function sizedImage(url, size) {
     if (typeof url !== "string" || url.indexOf("googleusercontent.com") === -1) return url || "";
@@ -130,7 +123,7 @@
     return path.indexOf("/api/") === 0 || API_ROUTES.indexOf(path) !== -1 || path.indexOf("/images/") === 0 || /\/static\/albums\.json$/.test(path);
   }
 
-  globalThis.__demoShim = { resolveImage: resolveImage, rewriteHtml: rewriteHtml, rewriteCss: rewriteCss, isApiPath: isApiPath, avatar: avatar };
+  globalThis.__demoShim = { resolveImage: resolveImage, rewriteHtml: rewriteHtml, rewriteCss: rewriteCss, isApiPath: isApiPath, avatar: avatar, shrinkFace: shrinkFace };
   if (!hasWindow || window.__demoShimInstalled) return;
   window.__demoShimInstalled = true;
   var origin = location.origin;
@@ -209,12 +202,17 @@
       var canvas = document.createElement("canvas");
       canvas.width = Math.round(bitmap.width * scale);
       canvas.height = Math.round(bitmap.height * scale);
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      try {
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      } finally {
+        bitmap.close();
+      }
       return new Promise(function (resolve) {
         canvas.toBlob(resolve, "image/webp", 0.82);
       }).then(function (blob) {
         var base = (file.name || "face").replace(/\.[^.]+$/, "");
-        return new File([blob], base + ".webp", { type: blob.type });
+        if (!blob || !["image/webp", "image/png"].includes(blob.type)) throw new Error("Could not resize the face image.");
+        return new File([blob], base + (blob.type === "image/png" ? ".png" : ".webp"), { type: blob.type });
       });
     });
   }
@@ -244,29 +242,20 @@
     },
   };
 
-  function onImages(next) {
-    index = next;
-    try {
-      localStorage.setItem(INDEX_KEY, JSON.stringify(next));
-    } catch (_) {}
-  }
+  // Keep member upload URLs in memory only. Recheck identity after a back/forward cache restore.
+  window.addEventListener("pageshow", function (event) { if (event.persisted) location.reload(); });
+  window.addEventListener("storage", function (event) {
+    if (event.key === AUTH_KEY && !event.newValue) location.reload();
+  });
 
-  // static/js/api.js refreshes a list when the service worker says it changed; a live row event of someone else says so.
-  function onListsChanged(paths) {
-    if (!("serviceWorker" in navigator)) return;
-    paths.forEach(function (path) {
-      navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "CONTENT_UPDATED", url: origin + path } }));
-    });
-  }
-
-  var api = Promise.all([import("/_kitshn/sdk.js"), import("/demo/shim/api.js")]).then(function (modules) {
+  var api = Promise.all([import("/_kitshn/sdk.js"), import("/demo/shim/api.js"), import("/demo/shim/sample.js")]).then(function (modules) {
     return modules[1].createApi(modules[0].default, {
       storage: localStorage,
-      session: sessionStorage,
       shrinkFace: shrinkFace,
       push: push,
-      onImages: onImages,
-      onListsChanged: onListsChanged,
+      samples: modules[2].samples,
+      onImages: function (next) { index = next; },
+      onIdentityChanged: function () { location.reload(); },
     });
   });
   window.__demoApi = api;
