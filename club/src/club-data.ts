@@ -80,7 +80,15 @@ function put<C extends Collection>(name: C, id: string, row: Kept<Rows[C]> | nul
 /** A row as somebody saw it: the revision says which version that was. */
 type Seen = { id: string; revision: string };
 
-export async function add<C extends Collection>(name: C, data: Rows[C]): Promise<Kept<Rows[C]>> {
+/**
+ * Adds a row. `taken` says why the club cannot have it, such as a name that is in use. Nobody tells this window what others
+ * add, so it reads the rows again first.
+ */
+export async function add<C extends Collection>(name: C, data: Rows[C], taken?: (club: Club) => string | null): Promise<Kept<Rows[C]>> {
+  if (taken) await refresh([name]);
+  const { club } = state.get();
+  const reason = club && taken?.(club);
+  if (reason) throw new Error(reason);
   const row = await addRow(name, data);
   put(name, row.id, row);
   return row;
@@ -125,7 +133,7 @@ const offlineCopy = {
   },
   async write(rows: StoredClub) {
     try {
-      await (await caches.open(DATA_CACHE)).put(this.key, Response.json(rows));
+      await (await caches.open(DATA_CACHE)).put(this.key, new Response(JSON.stringify(rows))); // Safari has Response.json since iOS 17.
     } catch {
       // The app works without the copy.
     }

@@ -64,6 +64,7 @@ export function AlbumForm({ club, album, onClose }: AlbumFormProps) {
               problem={link.problem}
               autoFocus
             />
+            {link.failed && <button type="button" className="button" onClick={link.retry}>Try again</button>}
             {link.busy && <p className="hint" role="status">Looking at the album…</p>}
             {link.page && (
               <>
@@ -92,12 +93,13 @@ const Preview = ({ title, description, date, cover }: Pick<AlbumPage, "title" | 
 );
 
 const TYPING_MS = 500;
-type LinkState = { busy: boolean; page: AlbumPage | null; problem: string | null };
-const NOTHING: LinkState = { busy: false, page: null, problem: null };
+type LinkState = { busy: boolean; page: AlbumPage | null; problem: string | null; failed: boolean };
+const NOTHING: LinkState = { busy: false, page: null, problem: null, failed: false };
 
 /** Reads the album behind a link as soon as somebody stops typing, and again when they signed in again. */
-function useAlbumLink(value: string, club: Club): LinkState {
+function useAlbumLink(value: string, club: Club): LinkState & { retry: () => void } {
   const [state, setState] = useState(NOTHING);
+  const [tries, setTries] = useState(1);
   const { canUse } = useVisitor();
   const url = value.trim();
   const read = useRef("");
@@ -117,15 +119,15 @@ function useAlbumLink(value: string, club: Club): LinkState {
           if (!stopped) read.current = url;
           show({ page });
         },
-        (error: unknown) => show({ problem: explain(error) }),
+        (error: unknown) => show({ problem: explain(error), failed: true }),
       );
     }, TYPING_MS);
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [url, canUse]);
-  return state;
+  }, [url, canUse, tries]);
+  return { ...state, retry: () => setTries(tries + 1) };
 }
 
 type LocationPickerProps = { club: Club; chosen: string | null; onChange: (id: string | null) => void };

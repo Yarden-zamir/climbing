@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { mayAdd } from "../model/access";
+import { GUEST, mayAdd } from "../model/access";
 import { signal } from "../signal";
-import { askToJoin, login } from "../site";
+import { askToJoin, login, me, useMe } from "../site";
 import { Dialog } from "../ui/dialog";
 import { Field, Form } from "../ui/form";
-import { useVisitor } from "../visitor";
 
 /** Where to go on after the sign-in, or null while the dialog is closed. */
 const destination = signal<string | null>(null);
@@ -14,8 +13,13 @@ export const signIn = (returnTo = location.pathname + location.search) => destin
 
 /** Runs `work` for a member. A guest gets the sign-in instead, and comes back to `returnTo`. */
 export function useMemberAction() {
-  const visitor = useVisitor();
-  return (work: () => void, returnTo?: string) => () => (mayAdd(visitor) ? work() : signIn(returnTo));
+  const { data } = useMe();
+  return (work: () => void, returnTo?: string) => async () => {
+    // The copy of the last visit shows before the site says who this is. A tap in between waits for the answer.
+    const visitor = data ?? (await me().catch(() => GUEST));
+    if (mayAdd(visitor)) work();
+    else signIn(returnTo);
+  };
 }
 
 export function SignIn() {

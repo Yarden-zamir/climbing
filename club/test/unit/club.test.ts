@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildClub, filterAlbums, nameProblem, readSort, sameName, sortCrew, DEFAULT_SORT, type StoredClub } from "../../src/model/club";
+import { buildClub, filterAlbums, nameProblem, readSort, sameName, sameWords, sortCrew, DEFAULT_SORT, type StoredClub } from "../../src/model/club";
 
 const NOW = Date.parse("2026-06-20T12:00:00Z");
 const row = (id: string, createdAt = 0) => ({ id, revision: "r", createdBy: null, createdAt });
@@ -91,6 +91,10 @@ describe("names", () => {
     expect(sameName("מינה", "מינה ")).toBe(true);
     expect(sameName("מינה", "ליאו")).toBe(false);
   });
+  it("keeps two grades apart that differ in a sign", () => {
+    expect([sameWords("6a", "6a+"), sameWords(" Lead belay", "lead Belay")]).toEqual([false, true]);
+  });
+
   it("refuses an empty, long, doubled or comma name", () => {
     expect(nameProblem("Rae Park", ["Leo Brook"])).toBeNull();
     for (const wrong of ["", "x".repeat(101), "leo brook", "Park, Rae"]) expect(nameProblem(wrong, ["Leo Brook"])).toEqual(expect.any(String));

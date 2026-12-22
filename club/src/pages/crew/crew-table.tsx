@@ -92,10 +92,10 @@ function ClimberRow({ climber, selected, levelOpen, onLevel, onSelect, onAddItem
           <Link className="new-badge" href={links.albumsOf(name)} title={firstClimbText(climber.firstClimb)}>NEW</Link>
         )}
       </td>
-      <td className="col-name">{name}</td>
+      <td className="col-name"><button aria-pressed={selected} onClick={onSelect}>{name}</button></td>
       <td className="col-home">
         {homes.map((home, index) => (
-          <span key={home}>{index > 0 && ", "}<Link href={links.locationSearch(home)}>{home}</Link></span>
+          <span key={index}>{index > 0 && ", "}<Link href={links.locationSearch(home)}>{home}</Link></span>
         ))}
       </td>
       <td className="col-badges">

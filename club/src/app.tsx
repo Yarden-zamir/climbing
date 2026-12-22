@@ -12,7 +12,7 @@ import { KnowledgePage } from "./pages/knowledge";
 import { MemesPage } from "./pages/memes/memes-page";
 import { PrivacyPage } from "./pages/privacy";
 import { Link, useRoute } from "./router";
-import { SIGN_IN_PAGE, useRelease } from "./site";
+import { SIGN_IN_PAGE, useMe, useRelease } from "./site";
 import { Questions } from "./ui/dialog";
 import { Boundary, part } from "./ui/problem";
 import { Toasts } from "./ui/toast";
@@ -149,10 +149,13 @@ function ReleaseNote() {
 
 function ConnectionNote() {
   const [online, setOnline] = useState(navigator.onLine);
+  const { refresh: checkVisitor } = useMe();
   useEffect(() => {
     const update = () => {
       setOnline(navigator.onLine);
-      if (navigator.onLine) void refresh();
+      if (!navigator.onLine) return;
+      checkVisitor(); // A member who started without a connection is a guest until now.
+      void refresh();
     };
     addEventListener("online", update);
     addEventListener("offline", update);

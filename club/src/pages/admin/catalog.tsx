@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { sameName, type Club } from "../../model/club";
+import { sameWords, type Club } from "../../model/club";
 import type { CatalogKind } from "../../model/rows";
 import { addToCatalog, removeFromCatalog } from "../../catalog";
 import { ask } from "../../ui/dialog";
@@ -22,7 +22,7 @@ function CatalogSection({ club, kind, title }: { club: Club; kind: CatalogKind; 
   const entries = club.catalog[kind];
   const add = () =>
     run(async () => {
-      if (entries.some((entry) => sameName(entry.name, name))) throw new Error(`${name.trim()} exists already.`);
+      if (entries.some((entry) => sameWords(entry.name, name))) throw new Error(`${name.trim()} exists already.`);
       await addToCatalog(kind, name.trim());
       setName("");
     });

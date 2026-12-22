@@ -20,9 +20,10 @@ export function Toasts() {
   const list = toasts.use();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Opening the box again puts it above a dialog that opened later.
-    if (list.length) box.current?.hidePopover();
-    if (list.length) box.current?.showPopover();
+    // Opening the box again puts it above a dialog that opened later. An iPhone before iOS 17 has no popovers: it shows the
+    // box all the time, below an open dialog.
+    if (list.length) box.current?.hidePopover?.();
+    if (list.length) box.current?.showPopover?.();
   }, [list]);
   return (
     <div className="toasts" role="status" popover="manual" ref={box}>

@@ -1,4 +1,5 @@
 /** The notifications of this browser. The Worker keeps the devices (worker/README.md); sw/push.ts shows the messages. */
+import { isAppleMobile } from "./device";
 import { askDevice } from "./site";
 
 export const TOPICS = {
@@ -24,7 +25,7 @@ export type DeviceAnswer<A extends DeviceAction> = A extends { action: "key" }
 /** Why this browser cannot show notifications, or null when it can. */
 export function whyNoNotifications(): string | null {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
-    return /iPhone|iPad/.test(navigator.userAgent)
+    return isAppleMobile()
       ? "On an iPhone or iPad, install the app first and open it from the Home Screen."
       : "This browser has no notifications.";
   if (Notification.permission === "denied") return "Notifications are blocked. Allow them in the settings of the browser.";

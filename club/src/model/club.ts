@@ -126,6 +126,9 @@ export const UNCOUNTED_TAG = "Is Etherial";
 export const sameName = (a: string, b: string) => normal(a) === normal(b);
 const normal = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
+/** `Lead belay` and `lead belay` are the same skill. `6a` and `6a+` are not. */
+export const sameWords = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** Why a name cannot be saved, or null. `others` holds the names in use. */
 export function nameProblem(name: string, others: readonly string[]): string | null {
   if (!name) return "Enter a name.";

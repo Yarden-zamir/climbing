@@ -42,6 +42,15 @@ it("reads every album at Google Photos again, and keeps the date and the crew", 
   await close();
 });
 
+it("keeps the title and the cover of an album when Google Photos answers with a page without it", async () => {
+  const meta = () => ({ ok: true, meta: { title: "Google Photos", description: "No description available.", imageUrl: "", date: "", dateIso: null } });
+  const { page, close } = await visit(browser, `${site.url}/admin`, { hooks: { meta } });
+  await page.getByRole("button", { name: "Refresh album covers" }).click();
+  await page.getByText("2 of 2 albums read, 0 changed. Google Photos did not show: ").waitFor();
+  expect(site.rows("albums").map(({ version }) => version)).toEqual([1, 1]);
+  await close();
+});
+
 it("sends an announcement after a question", async () => {
   const { page, calls, close } = await visit(browser, `${site.url}/admin`);
   await page.getByRole("tab", { name: "Notifications" }).click();

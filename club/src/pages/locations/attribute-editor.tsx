@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { sameName } from "../../model/club";
+import { sameWords } from "../../model/club";
 import type { Attribute } from "../../model/rows";
 
 type AttributeEditorProps = { offered: string[]; attributes: Attribute[]; onChange: (attributes: Attribute[]) => void };
@@ -11,7 +11,7 @@ export function AttributeEditor({ offered, attributes, onChange }: AttributeEdit
     onChange(attributes.some(({ key }) => key === name) ? attributes.filter(({ key }) => key !== name) : [...attributes, { key: name, value: "" }]);
   const add = () => {
     const [key = "", ...rest] = text.split(":");
-    const name = names.find((each) => sameName(each, key)) ?? key.trim();
+    const name = names.find((each) => sameWords(each, key)) ?? key.trim();
     if (!name) return;
     onChange([...attributes.filter((each) => each.key !== name), { key: name, value: rest.join(":").trim() }]);
     setText("");

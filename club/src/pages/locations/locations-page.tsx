@@ -90,7 +90,11 @@ export function LocationsPage({ club }: { club: Club }) {
 }
 
 function SearchPanel({ query, onClose }: { query: string; onClose: () => void }) {
-  const search = (text: string) => navigate(withParams({ q: text, highlight: null }), { replace: true });
+  const [text, setText] = useState(query);
+  const search = (next: string) => {
+    setText(next); // The address keeps no space at the end, and somebody may still be typing.
+    navigate(withParams({ q: next, highlight: null }), { replace: true });
+  };
   return (
     <Panel
       title="Search locations"
@@ -107,7 +111,7 @@ function SearchPanel({ query, onClose }: { query: string; onClose: () => void })
         aria-label="Search locations"
         placeholder="Name or description"
         autoFocus
-        defaultValue={query}
+        value={text}
         onChange={(event) => search(event.target.value)}
         onKeyDown={(event) => event.key === "Enter" && onClose()}
       />

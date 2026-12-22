@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type TouchEvent } from "react";
 import { useAddForm } from "../../account/add-form";
 import { intoColumns } from "../../model/columns";
 import { formatMoment } from "../../model/dates";
@@ -44,10 +44,14 @@ const LONG_PRESS_MS = 600;
 /** A long press opens the menu on a phone, a right click on a computer, and the button for everybody else. */
 function MemeCard({ meme, onMenu }: { meme: Kept<Meme>; onMenu: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const opened = useRef(false);
   const release = () => clearTimeout(timer.current);
   const press = (event: PointerEvent) => {
-    if (event.pointerType === "touch") timer.current = setTimeout(onMenu, LONG_PRESS_MS);
+    opened.current = false;
+    if (event.pointerType === "touch") timer.current = setTimeout(() => (onMenu(), (opened.current = true)), LONG_PRESS_MS);
   };
+  /** The finger goes up over the open menu. That is no tap on the menu, or next to it. */
+  const lift = (event: TouchEvent) => opened.current && event.preventDefault();
   return (
     <article
       className="meme-card"
@@ -56,6 +60,7 @@ function MemeCard({ meme, onMenu }: { meme: Kept<Meme>; onMenu: () => void }) {
       onPointerUp={release}
       onPointerCancel={release}
       onPointerLeave={release}
+      onTouchEnd={lift}
     >
       {meme.pictures.map((picture) => (
         <img key={picture.upload} src={pictureUrl(picture)} width={picture.width} height={picture.height} alt="Meme" loading="lazy" draggable={false} />
