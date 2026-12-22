@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeAlbumDate, parseAlbumDate } from "../src/dates.ts";
 import { fetchMeta, fullSizeImage, parseMeta, type Fetcher } from "../src/meta.ts";
 
-// The page of tests/conftest.py (fake_album_html), with an entity in the title.
+// A made-up album page, with an entity in the title.
 const albumHtml = (title = "Test &amp; Album", date = "Sep 27, 2025") =>
   `<html><head><title>${title} · ${date}</title>` +
   `<meta property="og:title" content="${title} · ${date}">` +
@@ -45,7 +45,7 @@ describe("fullSizeImage", () => {
   });
 });
 
-describe("album dates (dates.py)", () => {
+describe("album dates", () => {
   it.each([
     ["Sep 27, 2025", "2025-09-27"],
     ["27 September 2025", "2025-09-27"],

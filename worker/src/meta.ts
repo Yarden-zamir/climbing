@@ -1,5 +1,4 @@
-// A port of /get-meta (main.py) and parse_meta_tags (utils/metadata_parser.py): the OpenGraph tags of a Google Photos
-// album page, read with the Worker's own HTMLRewriter.
+// What the public page of a Google Photos album says about itself: its OpenGraph tags, read with HTMLRewriter.
 import { normalizeAlbumDate, parseAlbumDate } from "./dates.ts";
 import { fetchProblem } from "./ssrf.ts";
 
@@ -10,7 +9,7 @@ export interface AlbumMeta {
   readonly url: string;
   /** The display date with a year, such as `Sep 27, 2025`; empty when the page names none. */
   readonly date: string;
-  /** The day of the climb as `YYYY-MM-DD` (date_iso of the club app), or null. */
+  /** The day of the climb as `YYYY-MM-DD`, or null. */
   readonly dateIso: string | null;
 }
 
@@ -29,7 +28,7 @@ const USER_AGENT =
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
-/** HTML character references in an attribute or a title, as BeautifulSoup decodes them. */
+/** Decodes the HTML character references in an attribute or a title. */
 export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {
     if (name.startsWith("#")) {
@@ -40,7 +39,7 @@ export function decodeEntities(text: string): string {
   });
 }
 
-/** `…=w1200-h630` becomes `…=s0`, the full size, as the `=w\d+.*$` rule of parse_meta_tags. */
+/** `…=w1200-h630` becomes `…=s0`, the full size. */
 export function fullSizeImage(imageUrl: string): string {
   for (let at = imageUrl.indexOf("=w"); at !== -1; at = imageUrl.indexOf("=w", at + 1)) {
     const next = imageUrl[at + 2];
@@ -49,7 +48,7 @@ export function fullSizeImage(imageUrl: string): string {
   return imageUrl;
 }
 
-/** The album fields of an HTML page, as parse_meta_tags. */
+/** The album fields of an HTML page. */
 export async function parseMeta(html: string, url: string, now: Date = new Date()): Promise<AlbumMeta> {
   const og = new Map<string, string>();
   let pageTitle: string | null = null;
@@ -83,7 +82,7 @@ export async function parseMeta(html: string, url: string, now: Date = new Date(
   };
 }
 
-/** The readable reason of an upstream answer, as fetch_url in utils/metadata_parser.py. */
+/** The readable reason of an answer that is no album page. */
 function upstreamError(status: number): { status: number; error: string } {
   if (status === 401 || status === 403)
     return { status, error: "Google Photos refused access; the album must be shared with a link" };

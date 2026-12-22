@@ -1,7 +1,7 @@
 /**
  * The club on this computer: the built app behind `kitshn try`, which applies the real rules to local data. The tests and
- * the rehearsal of the move (scripts/move) use it. `kitshn try` has no import and one visitor for each process, so this
- * writes the rows into its database, and starts one site for each visitor that a test needs.
+ * `npm run sample` use it. `kitshn try` has no import and one visitor for each process, so this writes the rows into its
+ * database, and starts one site for each visitor that a test needs.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";

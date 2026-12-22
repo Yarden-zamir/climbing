@@ -10,7 +10,7 @@ const fromB64url = (text: string) =>
     c.charCodeAt(0),
   );
 
-/** A VAPID key as scripts/generate_vapid_keys.py writes it: the base64 of a PKCS8 PEM file. */
+/** A VAPID key as `openssl genpkey` writes it: the base64 of a PKCS8 PEM file. */
 async function vapidKeyB64(): Promise<string> {
   const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
   const der = new Uint8Array((await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer);
@@ -193,7 +193,7 @@ describe("push", () => {
       { actor: { ...message.actor, principalId: null } },
       { actor: { ...message.actor, principalId: "someone-else" } },
       { hook: "notify" },
-      { cardId: "app-climbing-999493699-demo-prod" },
+      { cardId: "another-site" },
     ]) expect(await details({ ...message, ...change })).toEqual({ ok: false, error: expect.any(String) });
     await handle(post("/push", envelope("push", { action: "unsubscribe", endpoint: device.subscription.endpoint })), testEnv, noFetch);
     expect(await details(message)).toEqual({ ok: false, error: "Notification unavailable." });
@@ -255,25 +255,11 @@ describe("push", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("leaves the private site's device namespace and installed push format intact", async () => {
-    const cardId = "app-climbing-999493699-demo-prod";
-    const device = await browser("https://fcm.googleapis.com/legacy");
-    const registration = envelope("push", { action: "subscribe", subscription: device.subscription, deviceId: "legacy-browser" });
-    await handle(post("/push", { ...registration, cardId }), testEnv, noFetch);
-    expect((await testEnv.PUSH_DEVICES.list({ prefix: "device:" })).keys).toHaveLength(1);
-    const { sent, fetcher } = pushService(() => 201);
-    const event = envelope("notify", { type: "meme_uploaded", memeId: "legacy" });
-    await handle(post("/push/send", event), testEnv, fetcher);
-    expect(sent).toHaveLength(0);
-    await handle(post("/push/send", { ...event, cardId }), testEnv, fetcher);
-    expect(await decrypt(sent[0]!.body, device)).toMatchObject({ data: { url: "/memes/", meme_id: "legacy" } });
-  });
-
   it("isolates devices by site and owner", async () => {
     const endpoint = "https://fcm.googleapis.com/solo";
     await subscribe(endpoint);
     const { sent, fetcher } = pushService(() => 201);
-    const other = "app-climbing-999493699-demo-prod";
+    const other = "another-site";
     const event = envelope("notify", { type: "meme_uploaded", memeId: "m2" });
     await handle(post("/push/send", { ...event, cardId: other }), testEnv, fetcher);
     expect(sent).toEqual([]);

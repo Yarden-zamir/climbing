@@ -18,7 +18,7 @@ import {
 
 export interface Env {
   readonly PUSH_DEVICES: KVNamespace;
-  /** A key of the Worker card (`secrets: true`): the base64 of a PKCS8 PEM file, as the Compose app takes it. */
+  /** A key of the Worker card (`secrets: true`): the base64 of a PKCS8 PEM file. */
   readonly VAPID_PRIVATE_KEY_B64?: string;
   readonly VAPID_SUBJECT?: string;
 }
@@ -67,7 +67,7 @@ export function parseEnvelope(body: unknown): Envelope | null {
   };
 }
 
-/** The preferences of a subscribe call; a type that the call leaves out is on, as wants_notification. */
+/** The preferences of a subscribe call. A type that the call leaves out is on. */
 export function preferencesOf(value: unknown): Preferences | null {
   if (value === undefined) return Object.fromEntries(EVENT_TYPES.map((type) => [type, true])) as Preferences;
   if (!isRecord(value)) return null;

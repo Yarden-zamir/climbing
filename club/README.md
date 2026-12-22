@@ -4,15 +4,15 @@ The app of the climbing club: one [Active Site](https://github.com/Yarden-zamir/
 
 ## Run it
 
-You need Node 24 or later and, for the tests of the export, [uv](https://docs.astral.sh/uv/).
+You need Node 24 or later.
 
 ```sh
 npm ci --prefix club
 npm run --prefix club build
-node scripts/move/rehearse.ts --stay
+npm run --prefix club sample
 ```
 
-The last command starts the club with made-up climbers, albums, places and pictures, and prints its address. You are an administrator there. Nothing leaves your computer except requests for map tiles and place names to OpenStreetMap. The hooks to the Worker need the real site, so a new album cannot read its Google Photos page here.
+The last command starts the club with made-up climbers, albums and places, and prints its address. You are an administrator there. `npm run --prefix club sample use` makes you a member, and `anonymous` a guest. Nothing leaves your computer except requests for map tiles and place names to OpenStreetMap. The hooks to the Worker need the real site, so a new album cannot read its Google Photos page here.
 
 To see each change at once, run the app from its source:
 
@@ -30,7 +30,7 @@ cd club
 npm run typecheck
 npx vitest --project unit      # pure functions, in under a second
 npx playwright install chromium-headless-shell   # once
-npm run build && npm test      # everything: the rules, the export, the service worker and the pages in a browser
+npm run build && npm test      # everything: the rules, the service worker and the pages in a browser
 ```
 
 [CI](../.github/workflows/check.yml) runs the same on every pull request.
@@ -48,6 +48,7 @@ npm run build && npm test      # everything: the rules, the export, the service 
 | [src/ui/](src/ui) | Dialogs, forms, pictures and messages that the pages share. [problem.tsx](src/ui/problem.tsx) shows every error |
 | [src/errors.ts](src/errors.ts), [src/pictures.ts](src/pictures.ts), [src/model/dates.ts](src/model/dates.ts) | The one place for errors, pictures and dates |
 | [sw/](sw) | The service worker: start without a connection, and notifications |
+| [pictures/](pictures) | The diagram of the knowledge page. A [workflow](../.github/workflows/knowledge-snapshot.yml) draws it again every day |
 
 Five rules keep it simple:
 
@@ -72,7 +73,6 @@ To end a membership, remove the grant in kitshn. Their things stay, and administ
 ## What to know
 
 - **Everything is public.** Members have to know that before they upload. The [privacy page](src/pages/privacy.tsx) says so.
-- **Old phones.** The service worker lives at `/sw.js`, like the one of the old server. A phone with the old app gets the new one on its next visit. The worker keeps the files of one release before, so an open tab still works after a release. [legacy.ts](src/legacy.ts) removes the old login.
+- **Old phones.** The club had a server of its own until December 2026. The service worker lives at `/sw.js`, like the one of that server, so a phone with the old app gets this one on its next visit. The worker keeps the files of one release before, so an open tab still works after a release. [legacy.ts](src/legacy.ts) removes the old login.
 - **Notifications** carry only a random number. The service worker asks the site for the text, and the site gives it only to a member.
-- **The daily picture of the knowledge page** comes from `static/`, where a [workflow](../.github/workflows/knowledge-snapshot.yml) updates it. The build takes it from there.
 - **Unused uploads.** The one who uploaded a file or an administrator can delete it. A picture from the move belongs to the administrator who uploaded it. When its owner deletes the meme, the file stays until an administrator removes it.

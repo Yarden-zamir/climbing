@@ -6,6 +6,7 @@
     "dev": "vite --host 127.0.0.1 --strictPort",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
+    "sample": "node test/support/serve.ts",
     "test": "vitest run"
   },
   "dependencies": {
