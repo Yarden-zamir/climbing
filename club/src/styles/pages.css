@@ -1,0 +1,71 @@
+/* The pages with a look of their own: knowledge, privacy and administration. */
+.knowledge {
+  position: relative;
+  height: calc(100dvh - var(--nav-height));
+  overflow: hidden;
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  &:active { cursor: grabbing; }
+  > img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+}
+.knowledge-controls {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: rgb(18 18 18 / 85%);
+  button { width: 38px; height: 38px; border: 0; border-radius: 999px; background: #2a2a2a; color: #fff; font-size: 1.1rem; }
+  button:hover { background: var(--teal); color: #111; }
+  .fit { width: auto; padding: 0 0.8rem; font-size: 0.85rem; }
+  a { padding: 0 0.6rem; color: #ccc; font-size: 0.8rem; text-decoration: none; }
+}
+
+.text-page, .admin { max-width: 1200px; margin: 0 auto; padding: 2rem; line-height: 1.6; }
+.text-page h1, .admin h1 {
+  background: linear-gradient(90deg, var(--purple), var(--red), var(--teal));
+  background-clip: text;
+  color: transparent;
+  font-size: 2.4rem;
+  text-align: center;
+}
+.text-page {
+  h2 { margin-top: 3rem; color: var(--purple); }
+  h3 { margin-top: 2rem; color: var(--teal); }
+  li { margin-bottom: 0.5rem; }
+  .warning { margin: 2rem 0; padding: 1.5rem; border: 2px solid var(--red); border-radius: 8px; background: #2d1b1e; }
+  .warning h2 { margin-top: 0; color: #ff8a96; }
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-bottom: 2rem;
+  button { padding: 0.75rem 1.5rem; border: 1px solid var(--line); border-radius: 8px; background: #2a2a2a; font-weight: 500; }
+  button[aria-selected="true"] { background: var(--purple); color: #1a1a1a; }
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1rem;
+  margin: 0 0 1.5rem;
+  div { padding: 1.5rem; border-left: 4px solid var(--purple); border-radius: 12px; background: var(--card); text-align: center; }
+  dd { margin: 0; font-size: 2rem; font-weight: 700; }
+  dt { color: var(--soft); }
+}
+.card { margin-bottom: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); h2 { margin: 0 0 0.75rem; color: var(--teal); font-size: 1.2rem; } }
+.entries, .requests { margin: 1rem 0 0; padding: 0; list-style: none; }
+.entries { display: flex; flex-wrap: wrap; gap: 0.5rem; li { display: flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.4rem 0.2rem 0.9rem; border-radius: 20px; background: #333; } .close { font-size: 1.1rem; } }
+.requests li { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--line); span { flex: 1; overflow-wrap: anywhere; } time { color: var(--soft); } }
+
+@media (max-width: 600px) {
+  .text-page, .admin { padding: 1rem; }
+  .tabs button { padding: 0.5rem 0.9rem; font-size: 0.9rem; }
+}

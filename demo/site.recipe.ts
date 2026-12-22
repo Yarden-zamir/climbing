@@ -19,7 +19,7 @@ export const demoData = {
   uploads: { enabled: true, read: "use", create: "use", maxBytes: 10_000_000, maxTotalBytes: 1_000_000_000, delete: "author | control" },
 } as const;
 
-/** The paths of the demo Worker that the hooks of the site call (demo/worker/src/index.ts). */
+/** The paths of the Worker that the hooks of the site call (worker/src/index.ts). */
 export const demoHooks = (cardId: string) =>
   ({
     // Sync: the page waits for the album preview and for its push subscription.

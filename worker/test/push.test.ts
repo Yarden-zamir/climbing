@@ -65,14 +65,14 @@ async function decrypt(body: Uint8Array, device: Awaited<ReturnType<typeof brows
 
 const envelope = (hook: string, payload: unknown, name: string | null = "Dana") => ({
   actor: { principalId: name === null ? null : "member-dana", name, kind: "member", sets: [] },
-  cardId: "climbing-demo",
+  cardId: "climbing-club",
   hook,
   at: "2026-12-10T10:00:00.000Z",
   payload,
 });
 
 const post = (path: string, body: unknown) =>
-  new Request(`https://climbing-demo-api.example.com${path}`, { method: "POST", body: JSON.stringify(body) });
+  new Request(`https://worker.example.com${path}`, { method: "POST", body: JSON.stringify(body) });
 
 interface Sent {
   readonly endpoint: string;
@@ -205,7 +205,7 @@ describe("push", () => {
     await handle(post("/push/send", envelope("notify", { type: "meme_uploaded", memeId: "m1" })), testEnv, fetcher);
     const message = await receipt(sent[0]!, device);
     const kv = testEnv.PUSH_DEVICES;
-    const [key] = (await kv.list({ prefix: "site:climbing-demo:notice:" })).keys;
+    const [key] = (await kv.list({ prefix: "site:climbing-club:notice:" })).keys;
     expect(key!.expiration).toBeGreaterThan(Date.now() / 1000);
     const notice = await kv.get<Record<string, unknown>>(key!.name, "json");
     await kv.put(key!.name, JSON.stringify({ ...notice, expires: Date.now() - 1 }));

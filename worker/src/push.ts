@@ -33,7 +33,8 @@ export type Notification = {
   readonly data: Readonly<Record<string, string>>;
 };
 
-// Keep the existing private site's subscriptions in place. Every other site gets its own namespace.
+// Keep the subscriptions of the first private site in place. Every other site gets its own namespace. The value is the
+// id of an existing card, so it stays as it is.
 const PRIVATE_SITE = "app-climbing-999493699-demo-prod";
 const devicePrefix = (cardId: string) =>
   cardId === PRIVATE_SITE ? "device:" : `site:${encodeURIComponent(cardId)}:device:`;

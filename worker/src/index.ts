@@ -1,6 +1,6 @@
-// The demo API Worker. It does only what an Active Site cannot: fetch a Google Photos page (`/get-meta`) and send Web
-// Push with the demo's VAPID keys (`/push*`). Its only caller is the demo site: each route is a hook of the site
-// (kitshn.recipe.ts), which kitshn calls with the Worker card's own Access token and the `kitshn` envelope.
+// The Worker of the club. It does only what an Active Site cannot: fetch a Google Photos page (`/get-meta`) and send Web
+// Push with its own VAPID keys (`/push*`). Its only callers are sites of the club: each route is a hook of the site
+// (club/site.recipe.ts), which kitshn calls with the Worker card's own Access token and the `kitshn` envelope.
 import { fetchMeta, type Fetcher } from "./meta.ts";
 import {
   announcementOf,
@@ -43,7 +43,7 @@ const refuse = (error: string) => json({ ok: false, error });
 const HOOK_REPLY_LIMIT = 2048;
 const hookReply = (answer: unknown) => JSON.stringify(answer).length <= HOOK_REPLY_LIMIT
   ? json(answer)
-  : refuse("The result exceeds the demo size limit. Try a shorter title or link.");
+  : refuse("The answer is too long to pass on. Try a shorter title or link.");
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -196,7 +196,7 @@ async function sendRoute(envelope: Envelope, env: Env, fetcher: Fetcher, broadca
 
 export async function handle(request: Request, env: Env, fetcher: Fetcher): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (request.method !== "POST") return fail(405, "Each route takes a POST from a hook of the demo site.");
+  if (request.method !== "POST") return fail(405, "Each route takes a POST from a hook of the club site.");
   let body: unknown;
   try {
     body = await request.json();

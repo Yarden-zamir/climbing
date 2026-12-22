@@ -1,0 +1,106 @@
+/**
+ * The only module that talks to `/_kitshn/`: the rows, pictures, preferences and hooks of the site, with their types.
+ *
+ * Live updates stay off (`live: false`): they would show every visitor the names of the members who are online. The
+ * client reads again when the window gets the focus.
+ */
+import { createHooks } from "kitshn/react";
+import { createSite, loadSdk, type Me, type Upload } from "kitshn/site";
+import { readers, type Collection, type JoinRequest, type Kept, type Picture, type Rows } from "./model/rows";
+import type { DeviceAction, DeviceAnswer } from "./notifications";
+
+export type { Me };
+export type AlbumPage = { title: string; description: string; imageUrl: string; date: string; dateIso: string | null };
+
+/** What the Worker tells the other members about (worker/src/index.ts writes the text). */
+type News =
+  | { type: "album_created"; title: string; url: string; imageUrl: string; crew: string[] }
+  | { type: "crew_member_added"; name: string }
+  | { type: "meme_uploaded"; memeId: string };
+
+type Contract = {
+  collections: Rows & { requests: JoinRequest };
+  queries: Record<never, never>;
+  keys: "crew_sort";
+  hooks: { meta: { url: string }; push: DeviceAction; notify: News; broadcast: { title: string; body: string } };
+  queuedHooks: "notify" | "broadcast";
+  ops: Record<never, never>;
+};
+
+const site = createSite<Contract>({ live: false });
+export const { useMe, useRelease } = createHooks(site);
+export const { login, logout, watch } = site;
+
+// ── Rows ────────────────────────────────────────────────────────────────────
+
+/** Every row of a collection. A row that no page could show is left out. */
+export async function readAll<C extends Collection>(name: C): Promise<Kept<Rows[C]>[]> {
+  const rows: Kept<Rows[C]>[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await site.collection(name).list({ limit: 200, cursor });
+    for (const { id, data, createdBy, createdAt, revision = "" } of page.rows) {
+      const read = readers[name](data);
+      if (read) rows.push({ ...read, id, createdBy, createdAt, revision });
+    }
+    cursor = page.cursor;
+  } while (cursor);
+  return rows;
+}
+
+export const add = <C extends Collection>(name: C, data: Rows[C]) =>
+  site.collection(name).add(data as Contract["collections"][C]);
+
+/** Changes the given fields, unless somebody changed the row since this page read it (status 409). */
+export const change = <C extends Collection>(name: C, row: { id: string; revision: string }, fields: Partial<Rows[C]>) =>
+  site.collection(name).patch(row.id, fields as Parameters<ReturnType<typeof site.collection<C>>["patch"]>[1], {
+    ifRevision: row.revision,
+  });
+
+export const remove = (name: Collection, row: { id: string; revision: string }) =>
+  site.collection(name).delete(row.id, { ifRevision: row.revision });
+
+// ── Join requests ───────────────────────────────────────────────────────────
+
+export const askToJoin = (email: string) => site.collection("requests").add({ email });
+export const joinRequests = () => site.collection("requests").list({ limit: 50, includeTotal: true });
+export const removeJoinRequest = (id: string) => site.collection("requests").delete(id);
+
+// ── Preferences of a member ─────────────────────────────────────────────────
+
+export const readPreference = async (key: Contract["keys"]): Promise<unknown> => (await site.kv(key, "me").get()).value;
+export const savePreference = (key: Contract["keys"], value: Record<string, string>) => site.kv(key, "me").set(value);
+export const clearPreferences = () => site.kv("crew_sort", "me").delete();
+
+// ── Pictures ────────────────────────────────────────────────────────────────
+
+/** The two calls of the SDK that `kitshn/site` has no type for. */
+type Files = { upload(file: Blob, options: { filename: string }): Promise<Upload>; deleteUpload(id: string): Promise<null> };
+const files = async () => (await loadSdk()) as unknown as Files;
+
+export async function upload(file: Blob, filename: string): Promise<Pick<Picture, "upload" | "url">> {
+  const { id, url } = await (await files()).upload(file, { filename });
+  return { upload: id, url };
+}
+export const deleteUpload = async (id: string) => (await files()).deleteUpload(id);
+
+// ── The Worker ──────────────────────────────────────────────────────────────
+
+/** Asks the Worker and waits. It answers `{ ok: false, error }` with a reason that a person can read. */
+async function askWorker<T>(hook: "meta" | "push", payload: Contract["hooks"][typeof hook]): Promise<T> {
+  const answer = await site.hook(hook, payload);
+  if (!("body" in answer)) throw new Error("The club service gave no answer.");
+  const body = answer.truncated ? null : (JSON.parse(answer.body) as { ok: boolean; error?: string });
+  if (!body?.ok) throw new Error(body?.error ?? "The answer of the club service was too long.");
+  return body as T;
+}
+
+export const readAlbumPage = async (url: string) => (await askWorker<{ meta: AlbumPage }>("meta", { url })).meta;
+export const askDevice = <A extends DeviceAction>(action: A) => askWorker<DeviceAnswer<A>>("push", action);
+
+/** Tells the members about something new. The thing itself is saved, so a failure here stays out of the way. */
+export function tellMembers(news: News) {
+  site.hook("notify", news).catch((error: unknown) => console.warn("No notification went out.", error));
+}
+export const announce = (title: string, body: string) => site.hook("broadcast", { title, body });
+

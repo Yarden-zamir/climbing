@@ -1,0 +1,83 @@
+/* The places: the overview map, a card for each place and its editor. */
+.locations { padding: 0.75rem 1rem 6rem; }
+.locations-count { margin: 0.5rem 0 1rem; color: var(--soft); }
+
+.overview { margin-bottom: 1rem; overflow: hidden; border: 1px solid #2f2f2f; border-radius: 16px; background: #161616; .map { height: 320px; } .selecting { cursor: crosshair; touch-action: none; } }
+.overview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem; color: var(--soft); font-size: 0.95rem; }
+.overview-pin { font-size: 22px; line-height: 22px; text-shadow: 0 2px 4px #000; transition: scale 0.15s; &.dimmed { opacity: 0.35; } &.selected { scale: 1.35; } }
+.overview-user { width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; background: #4285f4; box-shadow: 0 0 0 6px rgb(66 133 244 / 30%); }
+
+/* The maps have their own stacking, so nothing of them covers the navigation. */
+.map { isolation: isolate; width: 100%; height: 100%; background: #101010; font-family: inherit; }
+.map-icon { font-size: 20px; line-height: 24px; text-align: center; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%)); &.selected { filter: drop-shadow(0 0 4px var(--teal)) drop-shadow(0 0 12px var(--teal)); } }
+
+.location {
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid #2f2f2f;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #161616, #1f1f1f);
+
+  &.selected { border-color: var(--purple); box-shadow: inset 0 0 0 2px rgb(187 134 252 / 18%); }
+  > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid #2a2a2a; }
+  > header input { max-width: 26ch; padding: 0.35rem 0.5rem; }
+  h2 { margin: 0; color: #fff; font-size: 1rem; }
+  h3 { margin: 0 0 0.4rem; color: var(--soft); font-size: 0.95rem; font-weight: 600; }
+}
+.location-actions { display: flex; gap: 0.5rem; flex: none; }
+.travel { margin: 0.25rem 0 0 1.9rem; color: var(--teal); font-size: 0.85rem; }
+.location-body { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 0.5rem; margin-top: 0.5rem; }
+.location-info { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.text-box { margin: 0; padding: 0.75rem; border: 1px solid var(--line); border-radius: 12px; background: #202020; line-height: 1.5; white-space: pre-line; p { margin: 0; } }
+
+.place-map {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  max-width: 480px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  &.placing .map { cursor: crosshair; }
+  .edge { position: absolute; inset: 0 0 auto; height: 35%; background: linear-gradient(rgb(3 218 198 / 35%), transparent); }
+  .edge.bottom { inset: auto 0 0; rotate: 180deg; }
+}
+.navigation { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+
+.attributes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li { padding: 0.25em 0.55em; border: 1px solid #444; border-radius: 6px; background: #333; font-size: 0.85em; font-weight: 600; }
+  b { margin-left: 0.4rem; padding: 0.06em 0.28em; border: 1px solid rgb(0 184 148 / 40%); border-radius: 6px; background: rgb(0 184 148 / 15%); color: #1fd3b0; font-weight: 600; }
+}
+
+.markers {
+  ul { margin: 0 0 0.5rem; padding: 0; list-style: none; }
+  li { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.25rem; padding: 4px 6px; border: 1px solid #2b2b2b; border-radius: 8px; cursor: move; }
+  li[aria-current="true"] { border-color: var(--teal); }
+  li small { padding: 0.1rem 0.4rem; border-radius: 999px; background: rgb(3 218 198 / 22%); color: var(--teal); }
+}
+.marker-name { flex: 1; min-width: 0; overflow: hidden; border: 0; background: none; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.emoji-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  > button { padding: 0.3rem; border: 1px solid #444; border-radius: 8px; background: #333; font-size: 1.2rem; }
+  > div { width: 100%; }
+  emoji-picker { width: 100%; height: 320px; }
+}
+.attribute-editor .chips { margin-bottom: 0.75rem; }
+.attribute-value { display: grid; grid-template-columns: minmax(6rem, 1fr) 2fr; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; input { padding: 0.4rem 0.6rem; } }
+
+@media (max-width: 900px) {
+  .location-body { grid-template-columns: minmax(0, 1fr); }
+  .place-map { max-width: none; }
+}
+@media (max-width: 600px) {
+  .overview .map { height: 240px; }
+  .location > header { flex-wrap: wrap; }
+}

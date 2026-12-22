@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["worker", "vitest.config.ts"]
+  "include": ["src", "test", "vitest.config.ts"]
 }

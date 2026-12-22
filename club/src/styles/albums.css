@@ -1,0 +1,133 @@
+/* The albums: the grid of cards, the form and the strip of small cards at a place. */
+.albums-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.5rem;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 7rem;
+}
+
+.album-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 4px 15px rgb(0 0 0 / 50%);
+  transition: translate 0.1s, box-shadow 0.1s;
+
+  &:hover { translate: 0 -2px; box-shadow: 0 16px 48px rgb(0 0 0 / 40%); }
+  &.new { box-shadow: 0 0 18px rgb(3 218 198 / 45%); }
+  &.spotlight { outline: 3px solid #ffd166; outline-offset: 4px; box-shadow: 0 0 32px rgb(255 209 102 / 60%); }
+  &.locked { opacity: 0.35; }
+  .editing &:not(.locked) { outline: 2px dashed var(--teal); }
+
+  > .cover { border-radius: 8px 8px 0 0; }
+  h3 { margin: 0 0 0.5rem; font-size: 1.2rem; }
+  p { margin: 0; color: var(--soft); font-size: 0.9rem; line-height: 1.4; }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: auto;
+    padding-top: 0.75rem;
+  }
+}
+.album-text { display: flex; flex: 1; flex-direction: column; min-height: 7rem; padding: 1rem; }
+
+/* The link covers the whole card, and the links in the footer stay above it. */
+.card-link { padding: 0; border: 0; background: none; color: var(--purple); font-weight: 700; text-align: start; text-decoration: none; }
+.card-link::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.album-card footer a { position: relative; z-index: 1; }
+
+.album-card.new::before, .album-tile.new::before {
+  content: "NEW";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--teal);
+  color: var(--page);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.cover {
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: #333;
+  img { display: block; width: 100%; height: 100%; object-fit: cover; }
+}
+
+.faces {
+  display: flex;
+  flex-wrap: wrap;
+  a { margin-left: -8px; border-radius: 50%; transition: margin 0.25s; }
+  a:first-child { margin-left: 0; }
+  .album-card:hover & a:not(:first-child), &:focus-within a:not(:first-child) { margin-left: 4px; }
+  a:hover .face { border-color: var(--teal); }
+}
+.album-date { margin-left: auto; color: #999; font-size: 0.85rem; a { color: #9adbbd; text-decoration: none; } a:hover { text-decoration: underline; } }
+
+.edit-note {
+  position: fixed;
+  top: calc(var(--nav-height) + 1rem);
+  left: 50%;
+  translate: -50%;
+  z-index: 900;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 1rem 2rem;
+  border-radius: 25px;
+  background: linear-gradient(135deg, #8f55dc, #6200ea);
+  color: #fff;
+  font-weight: 600;
+}
+
+.filter-status { padding: 1rem; border: 1px solid var(--teal); border-radius: 12px; background: #0d2d28; color: var(--teal); font-size: 0.9rem; text-align: center; }
+
+.album-preview {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #222;
+  .cover { flex: none; width: 90px; border-radius: 8px; }
+  p { margin: 0.25rem 0; color: var(--soft); }
+}
+.learned-button { min-width: 32px; padding: 0.2rem 0.4rem; border: 1px solid rgb(255 122 61 / 40%); border-radius: 14px; background: #2a2a2a; color: #ffd166; }
+
+.album-strip {
+  display: flex;
+  gap: 0.6rem;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+  cursor: grab;
+}
+.album-tile {
+  position: relative;
+  flex: none;
+  width: 180px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #222;
+  color: var(--soft);
+  text-decoration: none;
+  user-select: none;
+
+  &.new { border-color: var(--teal); background: linear-gradient(#222 80%, #0d4d45); }
+  .cover { height: 220px; width: 100%; }
+  strong, small { display: block; padding: 0 0.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  strong { padding-top: 0.5rem; color: #fff; font-size: 0.95rem; }
+  small { padding-bottom: 0.6rem; }
+}
