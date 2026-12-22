@@ -25,12 +25,12 @@ html { scroll-padding-top: calc(var(--nav-height) + 10px); }
 
 body {
   margin: 0;
-  padding-top: var(--nav-height);
   min-height: 100vh;
   background: var(--page);
   color: var(--text);
   font-family: Poppins, system-ui, sans-serif;
   overflow-x: hidden;
+  overflow-wrap: break-word; /* A pasted link has no place to break. */
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -39,11 +39,13 @@ button:disabled { cursor: not-allowed; }
 a { color: var(--teal); }
 :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 
+/* In the flow: with large text it gets a second line, and the page starts below it. */
 nav {
-  position: fixed;
-  inset: 0 0 auto;
+  position: sticky;
+  top: 0;
   z-index: 1000;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 0.5rem 2rem;
@@ -181,7 +183,7 @@ hr { margin: 0.75rem 0; border: 0; border-top: 1px solid rgb(255 255 255 / 10%);
 }
 @media (max-width: 600px) {
   :root { --nav-height: 56px; }
-  nav { gap: 0; justify-content: space-evenly; font-size: 0.82rem; }
+  nav { gap: 0; justify-content: space-evenly; padding: 0.5rem 0; font-size: min(0.82rem, 3.4vw); }
   nav > a { padding: 3px 0.3em; }
   .profile { min-width: 0; }
   .profile-button { padding: 3px 0.3em; gap: 0.3rem; }

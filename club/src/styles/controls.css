@@ -64,6 +64,7 @@
 }
 
 /* Badges and chips */
+.badge, .chip, .attributes li, .location h2, .dialog h2, .option { max-width: 100%; overflow-wrap: anywhere; }
 .badge {
   display: inline-block;
   margin: 0 0.2em 0.2em 0;

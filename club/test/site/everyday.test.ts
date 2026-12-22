@@ -162,6 +162,64 @@ describe("a slow or lost connection", () => {
   });
 });
 
+it("scrolls to a shared climber in the order that a member saved", async () => {
+  const club = sampleClub();
+  for (let i = 0; i < 30; i++)
+    club.rows.push({ collection: "crew", id: `many${i}`, data: { ...SAMPLE.crew.ari[1], name: `Climber ${i}` }, version: 1, createdBy: null, createdAt: 1, updatedAt: 1 });
+  club.kv.push({ scope: `p:${MEMBER}`, key: "crew_sort", value: { sortKey: "name", sortDir: "asc" }, version: 1, updatedAt: 1, updatedBy: MEMBER });
+  site.load(club);
+  const { page, close } = await openClub("/crew");
+  await page.route("**/_kitshn/kv/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  await page.goto(`${site.url}/crew?highlight=Mina%20Vale`);
+  const mina = page.locator("tr", { hasText: "Mina Vale" });
+  // The saved order puts Mina last, below the screen.
+  const isShown = () => mina.evaluate((row) => row.getBoundingClientRect().bottom < innerHeight + 1);
+  await page.locator("th[aria-sort=ascending]", { hasText: "Name" }).waitFor();
+  await expect.poll(isShown, { timeout: 8000 }).toBe(true);
+  await close();
+});
+
+describe("long and large text", () => {
+  it("keeps a pasted link on the page of a phone", async () => {
+    const club = sampleClub();
+    const link = `https://maps.example.com/${"a".repeat(150)}`;
+    const ridge = club.rows.find(({ id, collection }) => id === "ridge" && collection === "locations")!;
+    ridge.data = { ...ridge.data, description: link, approach: link, attributes: [{ key: "a".repeat(90), value: "b".repeat(90) }] };
+    site.load(club);
+    const { page, close } = await openClub("/locations", { viewport: { width: 390, height: 800 } });
+    await page.getByText(link).first().waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    await close();
+  });
+
+  it("keeps every column of the crew in reach on a tablet", async () => {
+    const club = sampleClub();
+    const mina = club.rows.find(({ id }) => id === "mina")!;
+    mina.data = { ...mina.data, skills: [{ name: "Repelling anchor builder" }, { name: "x".repeat(90) }] };
+    site.load(club);
+    const { page, close } = await openClub("/crew", { viewport: { width: 768, height: 900 } });
+    const climbs = page.getByRole("button", { name: "Climbs" });
+    await climbs.waitFor();
+    await page.locator(".crew").hover();
+    await page.mouse.wheel(1000, 0);
+    await expect.poll(() => climbs.evaluate((button) => button.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await close();
+  });
+
+  it.each([[320, 16], [390, 32], [1280, 32]])("shows the whole navigation at %i pixels with a font of %i", async (width, font) => {
+    const { page, close } = await openClub("/crew", { viewport: { width, height: 800 } });
+    await page.getByRole("button", { name: "Menu of local-use" }).waitFor();
+    await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}px`), font);
+    const inside = await page.locator("nav > *").evaluateAll((all) => all.every((each) => each.getBoundingClientRect().left >= 0 && each.getBoundingClientRect().right <= innerWidth));
+    const covered = await page.evaluate(() => document.querySelector("nav")!.getBoundingClientRect().bottom > document.querySelector("main")!.getBoundingClientRect().top);
+    expect([inside, covered]).toEqual([true, false]);
+    await close();
+  });
+});
+
 describe("only a keyboard", () => {
   it("selects a climber and gives the focus back after a form", async () => {
     const { page, close } = await openClub("/crew");

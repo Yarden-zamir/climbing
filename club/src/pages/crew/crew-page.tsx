@@ -16,7 +16,7 @@ const SORT_PREFERENCE = "crew_sort";
 export function CrewPage({ club }: { club: Club }) {
   const visitor = useVisitor();
   const { search } = useRoute();
-  const [sort, setSort] = useSavedSort();
+  const { sort, isSaved, setSort } = useSavedSort();
   const adding = useAddForm();
   /** The open form, with the climber as they were when somebody opened it. */
   const [form, setForm] = useState<{ kind: "edit" | "items"; climber: ClubClimber } | null>(null);
@@ -33,6 +33,7 @@ export function CrewPage({ club }: { club: Club }) {
     <>
       <Headlines club={club} />
       <CrewTable
+        key={String(isSaved)} // The saved order moves the rows, so a new table scrolls to the selected climber again.
         ref={table}
         crew={sortCrew(club.crew, sort)}
         sort={sort}
@@ -63,16 +64,19 @@ export function CrewPage({ club }: { club: Club }) {
 function useSavedSort() {
   const { signedIn, canUse, principalId } = useVisitor();
   const isMember = signedIn && canUse;
-  const [sort, setSort] = useState(DEFAULT_SORT);
+  const [order, setOrder] = useState({ sort: DEFAULT_SORT, isSaved: false });
   useEffect(() => {
     if (!isMember) return;
-    readPreference(SORT_PREFERENCE).then((saved) => setSort(readSort(saved)), console.warn);
+    // Somebody who sorts before the answer is there keeps the new order.
+    const show = (saved: unknown) =>
+      saved !== null && setOrder((now) => (now.sort === DEFAULT_SORT ? { sort: readSort(saved), isSaved: true } : now));
+    readPreference(SORT_PREFERENCE).then(show, console.warn);
   }, [isMember, principalId]);
-  const save = (next: CrewSort) => {
-    setSort(next);
-    if (isMember) savePreference(SORT_PREFERENCE, next).catch(toastProblem);
+  const setSort = (sort: CrewSort) => {
+    setOrder({ ...order, sort });
+    if (isMember) savePreference(SORT_PREFERENCE, sort).catch(toastProblem);
   };
-  return [sort, save] as const;
+  return { ...order, setSort };
 }
 
 function Headlines({ club }: { club: Club }) {
