@@ -1,0 +1,31 @@
+{
+  "name": "climbing-club",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/poppins": "5.3.1",
+    "emoji-picker-element": "1.30.2",
+    "emoji-picker-element-data": "1.9.0",
+    "kitshn": "https://github.com/Yarden-zamir/kitshn/releases/download/edge-ec920e362d13/kitshn.tgz",
+    "leaflet": "1.9.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/leaflet": "1.9.23",
+    "@types/node": "26.1.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "playwright": "1.66.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

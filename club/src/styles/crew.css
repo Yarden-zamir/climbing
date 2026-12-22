@@ -1,0 +1,164 @@
+/* The crew: headlines, the table that becomes cards on a phone, and the details of a level. */
+.headlines {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem 2.5rem;
+  margin: 1.5rem 0;
+
+  p {
+    margin: 0;
+    padding: 0.2em 1.2em;
+    border-radius: 12px;
+    background: linear-gradient(90deg, var(--teal) 40%, var(--purple));
+    background-clip: text;
+    color: transparent;
+    font-size: 2.2em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 14px rgb(3 218 198 / 12%);
+  }
+  p:nth-child(2) { background-image: linear-gradient(90deg, var(--purple) 40%, var(--teal)); }
+  .newcomers { background: none; color: var(--orange); font-size: 1.7em; }
+}
+
+.crew {
+  padding-bottom: 6rem;
+
+  table { width: 100%; border-collapse: collapse; background: #181818; border-radius: 12px; overflow: hidden; }
+  tr { position: relative; }
+  tbody tr { cursor: pointer; }
+  tbody tr:nth-child(even) { background: #232323; }
+  tbody tr:hover { background: #2b2b2b; }
+  tr[aria-selected="true"] { background: linear-gradient(90deg, #16302e, #1c2322) !important; box-shadow: inset 0 0 0 2px var(--teal); }
+  td, th { padding: 1.2rem; text-align: left; }
+  td { font-size: 1.1em; }
+  th { background: #222; }
+  th button { padding: 0; border: 0; background: none; color: var(--teal); font-size: 1.15em; font-weight: 700; white-space: nowrap; }
+  th button::after { content: " ⇅"; color: #888; font-size: 0.8em; }
+  th[aria-sort="descending"] button::after { content: " ↓"; }
+  th[aria-sort="ascending"] button::after { content: " ↑"; }
+  .col-home a { text-decoration: none; }
+  .col-home a:hover { text-decoration: underline; }
+}
+
+.col-face { position: relative; }
+.face-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+
+  .face { width: 80px; font-size: 1.6rem; transition: width 0.3s, box-shadow 0.3s; }
+  &:hover .face { box-shadow: 0 4px 15px rgb(187 134 252 / 40%); }
+  &[aria-pressed="true"] .face { width: 300px; font-size: 5rem; border-width: 4px; box-shadow: 0 10px 30px rgb(187 134 252 / 80%); }
+}
+.new-badge {
+  position: absolute;
+  top: 0.6rem;
+  left: 4.6rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--orange);
+  color: var(--page);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  &:hover { scale: 1.1; }
+}
+.badge.plus {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: #555;
+  &:hover { background: var(--teal); color: #1a1a1a; text-decoration: none; }
+}
+
+.level-badge, .climbs-badge {
+  display: inline-block;
+  min-width: 60px;
+  padding: 0.3em 1em;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #02a899, var(--deep-teal));
+  color: #fff;
+  font-size: 1.1em;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: translate 0.1s;
+  &:hover { translate: 0 -2px; }
+}
+.climbs-badge { background: linear-gradient(90deg, #8f55dc, #e04545); }
+
+.level-details {
+  position: absolute;
+  inset: calc(100% - 6px) 12px auto;
+  z-index: 5;
+  border-radius: 12px;
+  background: #232323;
+  box-shadow: 0 4px 15px rgb(0 0 0 / 60%);
+  cursor: default;
+
+  h3 { margin: 0 0 0.3em; color: var(--teal); font-size: 1em; text-align: center; }
+  h3:first-child { color: var(--orange); }
+  p { margin: 0; text-align: center; font-size: 0.95em; font-weight: 600; }
+  p span { margin: 0 0.5em; background: none; }
+  a { color: inherit; }
+  .crew { padding: 0; }
+  p .climbs { color: var(--orange); }
+  p .skills { color: var(--purple); }
+  p .locations { color: var(--teal); }
+  p .achievements { color: var(--pink); }
+}
+.bar {
+  position: relative;
+  display: flex;
+  height: 20px;
+  margin-bottom: 0.7em;
+  overflow: hidden;
+  border: 1.5px solid var(--teal);
+  border-radius: 8px;
+  background: #181818;
+  &.next { border-color: var(--orange); }
+
+  .crew { background: #fff; }
+  .skills { background: var(--purple); }
+  .climbs { background: var(--orange); }
+  .locations { background: var(--green); }
+  .achievements { background: var(--pink); }
+  b { position: absolute; inset: 0; text-align: center; font-size: 0.85rem; line-height: 17px; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+}
+
+@media (max-width: 700px) {
+  .headlines { gap: 0.6rem; margin: 1rem 0; }
+  .headlines p { font-size: 1.5em; }
+  .crew {
+    table, tbody { display: block; background: none; border-radius: 0; }
+    thead { display: none; }
+    tr {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 0.5rem 0.9rem;
+      margin: 1.1em 0;
+      padding: 0.9em 0.7em;
+      border-radius: 10px;
+      background: #232323;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+    }
+    td { padding: 0; font-size: 1em; }
+    .col-home, .col-new, .col-climbs { display: none; }
+    .col-name { font-size: 1.25em; font-weight: 600; }
+    .col-badges { grid-column: 1 / -1; order: 1; font-size: 0.8em; }
+    .col-face:has([aria-pressed="true"]) { grid-column: 1 / -1; justify-self: center; }
+  }
+  .new-badge { top: -0.4rem; left: 3.6rem; }
+  .face-button[aria-pressed="true"] .face { width: min(86vw, 400px); }
+  .crew .level-details { position: static; grid-column: 1 / -1; order: 2; padding: 0.5rem; box-shadow: none; }
+}

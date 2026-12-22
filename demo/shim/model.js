@@ -73,7 +73,7 @@ export function levelOf({ skills, achievements, climbs, locations }) {
 /** calculate_climbs_to_next_level of store.py. */
 export const climbsToNextLevel = (climbs) => (climbs % CLIMBS_PER_LEVEL === 0 ? 0 : CLIMBS_PER_LEVEL - (climbs % CLIMBS_PER_LEVEL));
 
-// ── Dates (dates.py; the same port as demo/worker/src/dates.ts, which test/model.test.js checks against) ───────────
+// ── Dates (dates.py; the same port as worker/src/dates.ts, which test/model.test.js checks against) ───────────
 
 const MONTH_WORDS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];

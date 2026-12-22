@@ -7,3 +7,6 @@ climbing.egg-info/
 *.pem
 /demo/node_modules
 /demo/dist
+/worker/node_modules
+/club/node_modules
+/club/dist

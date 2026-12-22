@@ -5,12 +5,12 @@ The public demo uses the club frontend and a separate Kitshn Active Site. The pr
 | App or address | Purpose | Access |
 | --- | --- | --- |
 | `clubdemo` at `climbing-club-demo` | Public pages, member data and join requests | Give `everyone` only `view` |
-| `demoapi` at `climbing-demo-api` | Google Photos metadata and Web Push | Keep the Worker private |
+| `worker` at `climbing-demo-api` | Google Photos metadata and Web Push ([worker](../worker/README.md)) | Keep the Worker private |
 | Previous site at `climbing-demo` | Private imports, uploads and browser sessions | Keep private. Never reuse its card or hostname for the public demo |
 
 ## Deployment isolation
 
-GitHub deploys the club and the demo on separate runners. Only the club runner receives the six settings required by Compose. It passes them to `deploy --app app`. The demo runner deploys `demoapi` before `clubdemo` without a parameter file. Never pass club settings to a combined deploy. Kitshn forwards the same parameters to every selected Worker and Compose app.
+GitHub deploys the old server and the sites on separate runners. Only the runner of the old server receives the six settings required by Compose. It passes them to `deploy --app app`. The runner of the sites deploys `worker`, `clubdemo` and then `club` without a parameter file. Never pass club settings to a combined deploy. Kitshn forwards the same parameters to every selected Worker and Compose app.
 
 Check the Worker binding names after deployment. Expect only the demo VAPID private key and subject, the push KV namespace and Kitshn Access settings. If the old private demo previously subscribed with a different key, its members may need to resubscribe. Leave the real club's key and subscriptions alone.
 
@@ -18,7 +18,7 @@ Check the Worker binding names after deployment. Expect only the demo VAPID priv
 
 1. Approve a **new** card for `clubdemo`. Inspect the destination Room and all inherited Wires. Exclude untrusted writers. Leave public access off until step 4. Then grant `everyone` only `view`.
 2. Check the actual deployment identity, including the GitHub Actions OIDC leaf. It needs `control` on `clubdemo` and at least `use` for `site.hook` on `app-climbing-999493699-demoapi-prod`. Keep the grant after deployment. Kitshn checks the grantor on each hook delivery.
-3. Keep `demoapi` behind Kitshn Access. Only the hook service and trusted operators need direct access. The Worker trusts the hook envelope. Keep its own VAPID key and KV binding. Deploy the Worker before the new site.
+3. Keep `worker` behind Kitshn Access. Only the hook service and trusted operators need direct access. The Worker trusts the hook envelope. Keep its own VAPID key and KV binding. Deploy the Worker before the new site.
 4. Keep the new card private until the deployed Kitshn version supports collection limits. Verify that the active `requests` configuration matches the [recipe](site.recipe.ts). Check a normal submission, an oversized body and a rate refusal on a disposable copy. Open guest access only after these checks.
 5. Check all public pages in a signed-out browser. Check that the old site still requires Access. Confirm that the real club has no demo rows or devices.
 6. Test the flow below with a synthetic identity. Verify one upload and a notification from an installed PWA. Revoke access and confirm that the next push reveals no content. Remove the test upload, request and subscription.
@@ -61,7 +61,6 @@ A revoked device can still receive opaque receipts until it unsubscribes or the 
 ```sh
 npm ci --prefix demo
 npm --prefix demo test
-npm --prefix demo run typecheck
 sh demo/build-site.sh
 uv run pytest -q tests/test_demo_browser.py tests/test_club_checks.py
 kitshn check

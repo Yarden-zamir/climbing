@@ -1,10 +1,9 @@
 import { action, cfApp, compose, defineApps, param, secret, site, value } from "kitshn";
+import { clubData, clubHooks } from "./club/site.recipe.ts";
 import { demoData, demoHooks } from "./demo/site.recipe.ts";
 
-/**
- * The Worker card of `demoapi`, which the hooks of the demo site call (demo/README.md).
- */
-const DEMO_API_CARD = "app-climbing-999493699-demoapi-prod";
+/** The card of `worker`, which the hooks of both sites call. */
+const WORKER_CARD = "app-climbing-999493699-demoapi-prod";
 
 // A stateful singleton (one DuckDB with the club's data in /data), so only main deploys and there are no pull
 // request previews. Open to everyone through its Room on the kitshn map, as before. The key `app` keeps its card.
@@ -38,18 +37,29 @@ const app = compose({
   },
 });
 
-// A serverless demo of the same club app, with its own storage: a tiny Worker for the
-// two jobs that a site cannot do, and an Active Site for the pages and the data. It shares nothing with `app`.
-const demoapi = cfApp({
-  card: DEMO_API_CARD,
-  main: "demo/worker/src/index.ts",
+// The two jobs that a site cannot do: read the page of a Google Photos album, and send Web Push (worker/README.md).
+const worker = cfApp({
+  card: WORKER_CARD,
+  main: "worker/src/index.ts",
   compatibilityDate: "2026-11-01",
-  build: "npm ci --prefix demo --omit=dev --no-audit --no-fund",
+  build: "npm ci --prefix worker --omit=dev --no-audit --no-fund",
   hostname: "climbing-demo-api",
   kv: ["PUSH_DEVICES"],
-  // VAPID_PRIVATE_KEY_B64 of the Worker card: a key pair of the demo's own (scripts/generate_vapid_keys.py).
+  // VAPID_PRIVATE_KEY_B64 of the Worker card: a key pair of its own (scripts/generate_vapid_keys.py).
   secrets: true,
   env: { VAPID_SUBJECT: value.string({ default: "mailto:climbing@yarden-zamir.com" }) },
+});
+
+// The club as one Active Site (club/README.md). It replaces `app`: https://github.com/Yarden-zamir/climbing/issues/58
+// A deploy gives nobody access, so the site stays private until its owner draws a Wire on the kitshn map.
+const club = site({
+  output: "club/dist",
+  build: "npm ci --prefix club --no-audit --no-fund && npm run --prefix club build",
+  hostname: "climbing-next",
+  spa: true,
+  ...clubData,
+  hooks: clubHooks(WORKER_CARD),
+  needs: [worker],
 });
 
 // A new key and origin keep the old private site's database, uploads and browser caches private.
@@ -59,8 +69,8 @@ const clubdemo = site({
   build: "sh demo/build-site.sh",
   hostname: "climbing-club-demo",
   ...demoData,
-  hooks: demoHooks(DEMO_API_CARD),
-  needs: [demoapi],
+  hooks: demoHooks(WORKER_CARD),
+  needs: [worker],
 });
 
-export default defineApps({ app, demoapi, clubdemo });
+export default defineApps({ app, worker, club, clubdemo });

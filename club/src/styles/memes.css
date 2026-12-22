@@ -1,0 +1,28 @@
+/* The memes: cards of different heights in columns. */
+.memes { display: flex; gap: 20px; max-width: 1050px; margin: 2rem auto; padding: 0 1rem 6rem; }
+.memes-column { flex: 1; min-width: 0; }
+.meme-card {
+  margin-bottom: 20px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 16px;
+  background: linear-gradient(135deg, #1e1e1e, #2a2a2a);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 30%);
+  /* A long press opens the menu of the club, not the one of the phone. */
+  -webkit-touch-callout: none;
+  user-select: none;
+
+  &:hover { border-color: rgb(187 134 252 / 30%); }
+  img { display: block; width: 100%; height: auto; }
+  footer { display: flex; align-items: center; justify-content: space-between; padding: 0.1rem 0.75rem; color: #999; font-size: 0.8rem; }
+  .more { padding: 0.25rem 0.5rem; border: 0; background: none; color: inherit; font-size: 1.1rem; }
+}
+.previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+  figure { position: relative; margin: 0; }
+  img { display: block; width: 100%; border-radius: 12px; }
+  .close { position: absolute; top: 4px; right: 4px; background: rgb(0 0 0 / 60%); }
+}
