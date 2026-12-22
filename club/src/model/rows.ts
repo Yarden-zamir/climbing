@@ -66,7 +66,7 @@ const list = <T>(value: unknown, read: (item: unknown) => T | null): T[] =>
   Array.isArray(value) ? value.map(read).filter((item) => item !== null) : [];
 const word = (value: unknown) => text(value) || null;
 
-export function readPicture(value: unknown): Picture | null {
+function readPicture(value: unknown): Picture | null {
   const { upload, url, width, height } = fields(value);
   // Only files of this site: a stored address of another host would report every visitor to it.
   if (!text(upload) || !text(url).startsWith("/_kitshn/uploads/")) return null;

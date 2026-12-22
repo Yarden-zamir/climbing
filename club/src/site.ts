@@ -68,7 +68,12 @@ export const removeJoinRequest = (id: string) => site.collection("requests").del
 
 // ── Preferences of a member ─────────────────────────────────────────────────
 
-export const readPreference = async (key: Contract["keys"]): Promise<unknown> => (await site.kv(key, "me").get()).value;
+/** What the member saved, or null before the first time. */
+export const readPreference = (key: Contract["keys"]): Promise<unknown> =>
+  site.kv(key, "me").get().then(
+    ({ value }) => value,
+    (error) => (error.status === 404 ? null : Promise.reject(error)),
+  );
 export const savePreference = (key: Contract["keys"], value: Record<string, string>) => site.kv(key, "me").set(value);
 export const clearPreferences = () => site.kv("crew_sort", "me").delete();
 

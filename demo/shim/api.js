@@ -193,7 +193,7 @@ export function createApi(kitshn, env) {
     return user;
   }
 
-  // ── Hooks of the demo Worker (demo/worker/src/index.ts) ─────────────────
+  // ── Hooks of the demo Worker (worker/src/index.ts) ─────────────────
 
   async function worker(hook, payload) {
     let result;

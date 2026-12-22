@@ -7,7 +7,7 @@ export const TOPICS = {
   meme_uploaded: { label: "😂 New Memes", hint: "When someone shares a climbing meme" },
   system_announcements: { label: "📢 System Updates", hint: "Announcements and events of the club" },
 };
-export type Topic = keyof typeof TOPICS;
+type Topic = keyof typeof TOPICS;
 export type Topics = Record<Topic, boolean>;
 export const topicNames = Object.keys(TOPICS) as Topic[];
 export const ALL_TOPICS = Object.fromEntries(topicNames.map((topic) => [topic, true])) as Topics;

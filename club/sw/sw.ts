@@ -15,6 +15,8 @@ declare const __RELEASE__: string;
 
 const SHELL_KEY = "/";
 const PICTURES_KEPT = 400;
+/** The address alone says what a stored file is. Without this, a `Vary` header of the server would hide it. */
+const BY_ADDRESS = { ignoreVary: true };
 /** On a mountain a request can hang for minutes. After this time the stored app starts. */
 const NAVIGATION_MS = 4000;
 
@@ -48,8 +50,8 @@ async function activate() {
   await self.clients.claim();
   // Only the old app left other caches. Its windows show its pages until they load again.
   if (old.length === 0) return;
-  const windows = await self.clients.matchAll({ type: "window" });
-  await Promise.all(windows.map((window) => window.navigate(window.url).catch(() => null)));
+  // Nothing waits for them here: they load through this worker, which answers only after it is active.
+  for (const window of await self.clients.matchAll({ type: "window" })) void window.navigate(window.url).catch(() => null);
 }
 
 async function dropOldAssets() {
@@ -61,7 +63,7 @@ async function dropOldAssets() {
 
 async function navigation(request: Request): Promise<Response> {
   const network = fetch(request);
-  const stored = async () => (await (await caches.open(SHELL_CACHE)).match(SHELL_KEY)) ?? network;
+  const stored = async () => (await (await caches.open(SHELL_CACHE)).match(SHELL_KEY, BY_ADDRESS)) ?? network;
   const late = new Promise<Response>((resolve) => setTimeout(() => resolve(stored()), NAVIGATION_MS));
   return Promise.race([network, late]).catch(stored);
 }
@@ -69,7 +71,7 @@ async function navigation(request: Request): Promise<Response> {
 /** The name of an asset holds the hash of its content, so a stored one is always right. */
 async function asset(request: Request): Promise<Response> {
   const cache = await caches.open(SHELL_CACHE);
-  const stored = await cache.match(request);
+  const stored = await cache.match(request, BY_ADDRESS);
   if (stored) return stored;
   const response = await fetch(request);
   if (response.ok) await cache.put(request, response.clone());
@@ -83,7 +85,7 @@ const isPicture = (url: URL) =>
 /** Neither an upload nor a cover at Google Photos ever changes at its address. */
 async function picture(request: Request, event: FetchEvent): Promise<Response> {
   const cache = await caches.open(PICTURES_CACHE);
-  const stored = await cache.match(request.url);
+  const stored = await cache.match(request.url, BY_ADDRESS);
   if (stored) return stored;
   try {
     // With CORS, because the browser hides whether another answer is a picture or an error page.

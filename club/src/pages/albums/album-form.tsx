@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
-import { addAlbum, addLocation, changeAlbum, type LearnedOnAlbum } from "../../actions";
+import { addAlbum, addLocation, noteLearned, type LearnedOnAlbum } from "../../actions";
 import { explain } from "../../errors";
 import { mayChange } from "../../model/access";
 import { nameProblem, type Club, type ClubAlbum, type ClubClimber } from "../../model/club";
 import { isAlbumLink } from "../../model/rows";
-import { readAlbumPage, remove, type AlbumPage } from "../../site";
+import { change, readAlbumPage, remove, type AlbumPage } from "../../site";
 import { ask, Dialog } from "../../ui/dialog";
 import { Field, Form, useWork } from "../../ui/form";
 import { Face } from "../../ui/picture";
-import { toast } from "../../ui/toast";
+import { toast, toastProblem } from "../../ui/toast";
 import { useVisitor } from "../../visitor";
 import { ClimberForm } from "../crew/climber-form";
 import { Cover, dateText } from "./album-card";
@@ -26,15 +26,17 @@ export function AlbumForm({ club, album, onClose }: AlbumFormProps) {
 
   const save = async () => {
     const fields = { location, crew: chosen };
-    if (album) await changeAlbum(album, fields, crew, learned);
+    let id = album?.id;
+    if (album) await change("albums", album, fields);
     else {
       const { title, description, date, dateIso, imageUrl } = link.page!;
-      await addAlbum({ ...fields, url: url.trim(), title, description, date, day: dateIso ?? "", cover: imageUrl }, crew, learned);
+      id = await addAlbum({ ...fields, url: url.trim(), title, description, date, day: dateIso ?? "", cover: imageUrl }, crew);
     }
     toast(album ? `${album.title} updated` : "Album added", { tone: "success" });
-    const news = learnedText(crew, learned);
-    if (news) toast(news, { tone: "success" });
+    // From here on the album is saved, so a failure must not leave the form open for a second try.
     onClose();
+    const news = learnedText(crew, learned);
+    if (news) await noteLearned(id!, crew, learned).then(() => toast(news, { tone: "success" }), toastProblem);
   };
   const removeAlbum = async () => {
     const text = "It disappears from the club. The photos stay at Google Photos. This action cannot be undone.";

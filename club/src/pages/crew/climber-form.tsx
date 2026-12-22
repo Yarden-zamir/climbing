@@ -50,7 +50,7 @@ export function ClimberForm({ club, climber, onClose, onSaved }: ClimberFormProp
         }}
         onDelete={climber && remove}
       >
-        <Field label="Full Name" value={name} onChange={setName} problem={name ? wrong : null} maxLength={100} autoFocus />
+        <Field label="Full Name" value={name} onChange={setName} problem={name ? wrong : null} maxLength={100} />
         <FaceField face={climber?.face?.url ?? null} onChange={setFace} />
         <div className="pair">
           <Field label="City" value={city} onChange={setCity} maxLength={100} />

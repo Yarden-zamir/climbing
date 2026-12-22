@@ -217,6 +217,7 @@ fieldset.chips legend { float: left; width: 100%; }
   color: var(--text);
   box-shadow: 0 20px 60px rgb(0 0 0 / 80%);
   text-align: left;
+  outline: none;
   animation: rise 0.2s ease-out;
 
   &::backdrop { background: rgb(0 0 0 / 75%); backdrop-filter: blur(4px); }

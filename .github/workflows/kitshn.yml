@@ -16,8 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [club, demo]
-    environment: ${{ matrix.target == 'club' && 'prod' || '' }}
+        target: [server, sites]
+    environment: ${{ matrix.target == 'server' && 'prod' || '' }}
     concurrency: kitshn-${{ github.repository }}-${{ matrix.target }}
     env:
       KITSHN_SERVER: https://kitshn.yarden-zamir.com
@@ -38,7 +38,7 @@ jobs:
           gh release download "edge-$version" -R Yarden-zamir/kitshn -p kitshn.mjs -p SHA256SUMS
           grep ' kitshn.mjs$' SHA256SUMS | sha256sum -c -
       - name: Collect only the club settings required by Compose
-        if: matrix.target == 'club'
+        if: matrix.target == 'server'
         env:
           CLUB_BASE_URL: ${{ secrets.KITSHN_BASE_URL || vars.KITSHN_BASE_URL }}
           CLUB_SECRET_KEY: ${{ secrets.KITSHN_SECRET_KEY || vars.KITSHN_SECRET_KEY }}
@@ -53,13 +53,14 @@ jobs:
           const secrets = Object.fromEntries(names.map(k => ['KITSHN_' + k.slice(5), process.env[k]]));
           fs.writeFileSync(process.env.RUNNER_TEMP + '/club.json', JSON.stringify({ secrets }), { mode: 0o600, flag: 'wx' });
           JS
-      - name: Deploy the club
-        if: matrix.target == 'club'
+      - name: Deploy the old server
+        if: matrix.target == 'server'
         env:
           KITSHN_PARAMS_JSON: ${{ runner.temp }}/club.json
         run: node "$RUNNER_TEMP/kitshn.mjs" deploy --app app
-      - name: Deploy the private hook Worker before the demo site
-        if: matrix.target == 'demo'
+      - name: Deploy the private Worker, then the sites that call it
+        if: matrix.target == 'sites'
         run: |
-          node "$RUNNER_TEMP/kitshn.mjs" deploy --app demoapi
+          node "$RUNNER_TEMP/kitshn.mjs" deploy --app worker
           node "$RUNNER_TEMP/kitshn.mjs" deploy --app clubdemo
+          node "$RUNNER_TEMP/kitshn.mjs" deploy --app club

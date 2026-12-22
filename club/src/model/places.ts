@@ -6,7 +6,7 @@ export type Point = { lat: number; lng: number };
 // ── The icons of one place ──────────────────────────────────────────────────
 
 /** Icons with the same emoji and text belong together: the map draws a line through their points. */
-export type MarkerGroup = { key: string; emoji: string; label: string; points: Point[] };
+type MarkerGroup = { key: string; emoji: string; label: string; points: Point[] };
 export const groupKey = ({ emoji, label }: Pick<Marker, "emoji" | "label">) => `${emoji}|${label}`;
 
 export function groupMarkers(markers: readonly Marker[]): MarkerGroup[] {
@@ -21,9 +21,6 @@ export function groupMarkers(markers: readonly Marker[]): MarkerGroup[] {
 }
 export const ungroup = (groups: readonly MarkerGroup[]): Marker[] =>
   groups.flatMap(({ emoji, label, points }) => points.map((point) => ({ emoji, label, ...point })));
-
-/** Adds a point to the group of its icon, or a new group at the end. */
-export const addMarker = (markers: readonly Marker[], marker: Marker) => ungroup(groupMarkers([...markers, marker]));
 
 /** Moves a group to another place in the list. The first group is where the place is. */
 export function moveGroup(markers: readonly Marker[], from: number, to: number): Marker[] {

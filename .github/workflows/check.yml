@@ -7,8 +7,47 @@ on:
   pull_request:
 
 jobs:
+  worker:
+    name: Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  club:
+    name: Club
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: club
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium-headless-shell
+      - name: Rules, export, service worker and pages
+        run: npm test
+      - name: Rehearse the move with a made-up club (scripts/move/README.md)
+        run: node ../scripts/move/rehearse.ts
+
   check:
-    name: Check
+    name: Old server and demo
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -36,11 +75,10 @@ jobs:
       - name: End-to-end tests (API and browser)
         run: uv run pytest -q
 
-      - name: Demo Worker and site tests (demo/README.md)
+      - name: Demo site tests (demo/README.md)
         working-directory: demo
         run: |
           npm ci --no-audit --no-fund
-          npm run typecheck
           npm test
           sh build-site.sh
           for file in shim.js sw.js admin-import.js; do node --check "$file"; done

@@ -1,6 +1,6 @@
 /**
  * What the pages offer to a visitor. The rules of the recipe decide (site.recipe.ts); this file repeats them in one
- * place, so that nobody gets a button that kitshn would refuse. test/rules.test.ts holds both to the same answers.
+ * place, so that nobody gets a button that kitshn would refuse. test/site/rules.test.ts holds both to the same answers.
  */
 import type { Me } from "kitshn/site";
 

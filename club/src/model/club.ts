@@ -1,4 +1,4 @@
-/** The club as the pages show it: the stored rows, joined, counted and sorted. Pure functions, tested in test/club.test.ts. */
+/** The club as the pages show it: the stored rows, joined, counted and sorted. Pure functions, tested in test/unit/club.test.ts. */
 import { dayOf, isNewAlbum, isNewClimber } from "./dates";
 import type { Album, CatalogEntry, CatalogKind, Climber, Collection, Kept, Location, Meme, Rows } from "./rows";
 
@@ -31,11 +31,11 @@ export type Club = {
   catalog: Record<CatalogKind, { name: string; row: Kept<CatalogEntry> | null }[]>;
 };
 
-export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 export const CLIMBS_PER_LEVEL = 5;
 
 /** A climber starts at level one. Five climbs, a skill, an achievement and a visited place give one level each. */
-export function levelOf(skills: number, climbs: number, achievements: number, locations: number): Level {
+function levelOf(skills: number, climbs: number, achievements: number, locations: number): Level {
   const fromClimbs = Math.floor(climbs / CLIMBS_PER_LEVEL);
   return { total: 1 + skills + fromClimbs + achievements + locations, skills, climbs: fromClimbs, achievements, locations };
 }
@@ -94,7 +94,7 @@ export function buildClub(stored: StoredClub, now = Date.now()): Club {
 
 // The order of the crew table.
 
-export const SORT_KEYS = ["name", "location", "skills", "new", "level", "climbs"] as const;
+const SORT_KEYS = ["name", "location", "skills", "new", "level", "climbs"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 export type CrewSort = { sortKey: SortKey; sortDir: "asc" | "desc" };
 export const DEFAULT_SORT: CrewSort = { sortKey: "new", sortDir: "desc" };

@@ -19,8 +19,7 @@ type TableProps = {
   sort: CrewSort;
   selected: ClubClimber[];
   onSort: (sort: CrewSort) => void;
-  /** Null when the row was open already. */
-  onSelect: (climber: ClubClimber | null) => void;
+  onSelect: (climber: ClubClimber) => void;
   onAddItems: (() => void) | undefined;
 };
 export function CrewTable({ ref, crew, sort, selected, onSort, onSelect, onAddItems }: TableProps) {

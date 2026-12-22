@@ -93,14 +93,15 @@ export async function startSite(identity: Identity, app: { url: string }): Promi
   };
 }
 
+const revision = () => `r${crypto.randomUUID().replaceAll("-", "")}`;
 function writeSnapshot(database: DatabaseSync, { rows, kv }: Snapshot) {
   database.exec("BEGIN IMMEDIATE; DELETE FROM rows; DELETE FROM kv;");
   const row = database.prepare("INSERT INTO rows (collection, id, data_json, version, created_by, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   for (const each of rows)
-    row.run(each.collection, each.id, JSON.stringify(each.data), each.version, each.createdBy, each.createdAt, each.updatedAt, crypto.randomUUID());
+    row.run(each.collection, each.id, JSON.stringify(each.data), each.version, each.createdBy, each.createdAt, each.updatedAt, revision());
   const key = database.prepare("INSERT INTO kv (scope, key, value_json, version, updated_at, updated_by, revision) VALUES (?, ?, ?, ?, ?, ?, ?)");
   for (const each of kv)
-    key.run(each.scope, each.key, JSON.stringify(each.value), each.version, each.updatedAt, each.updatedBy, crypto.randomUUID());
+    key.run(each.scope, each.key, JSON.stringify(each.value), each.version, each.updatedAt, each.updatedBy, revision());
   database.exec("COMMIT");
 }
 

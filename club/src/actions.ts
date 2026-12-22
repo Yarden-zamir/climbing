@@ -33,7 +33,7 @@ export async function deleteClimber(climber: ClubClimber) {
 /** What each climber learned on the day of an album, by the id of the climber. */
 export type LearnedOnAlbum = Record<string, { skills: string[]; achievements: string[] }>;
 
-export async function addAlbum(album: Album, crew: ClubClimber[], learned: LearnedOnAlbum) {
+export async function addAlbum(album: Album, crew: ClubClimber[]): Promise<string> {
   const { id } = await add("albums", album);
   tellMembers({
     type: "album_created",
@@ -42,15 +42,11 @@ export async function addAlbum(album: Album, crew: ClubClimber[], learned: Learn
     imageUrl: album.cover,
     crew: crew.map((climber) => climber.name).slice(0, 50),
   });
-  await noteLearned(id, crew, learned);
+  return id;
 }
 
-export async function changeAlbum(album: ClubAlbum, fields: Partial<Album>, crew: ClubClimber[], learned: LearnedOnAlbum) {
-  await change("albums", album, fields);
-  await noteLearned(album.id, crew, learned);
-}
-
-async function noteLearned(album: string, crew: ClubClimber[], learned: LearnedOnAlbum) {
+/** Writes it to the climbers, after the album is saved. */
+export async function noteLearned(album: string, crew: ClubClimber[], learned: LearnedOnAlbum) {
   const tag = (names: string[]): Learned[] => names.map((name) => ({ name, album }));
   await Promise.all(
     crew.map(async (climber) => {

@@ -38,7 +38,7 @@ export function CrewPage({ club }: { club: Club }) {
         sort={sort}
         selected={selected}
         onSort={setSort}
-        onSelect={(climber) => select(climber === only ? null : (climber?.name ?? null))}
+        onSelect={(climber) => select(climber === only ? null : climber.name)}
         onAddItems={editable && (() => setDialog("items"))}
       />
       <Fabs>

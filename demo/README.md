@@ -10,7 +10,7 @@ The public demo uses the club frontend and a separate Kitshn Active Site. The pr
 
 ## Deployment isolation
 
-GitHub deploys the club and the demo on separate runners. Only the club runner receives the six settings required by Compose. It passes them to `deploy --app app`. The runner of the sites deploys `worker` before `clubdemo` without a parameter file. Never pass club settings to a combined deploy. Kitshn forwards the same parameters to every selected Worker and Compose app.
+GitHub deploys the old server and the sites on separate runners. Only the runner of the old server receives the six settings required by Compose. It passes them to `deploy --app app`. The runner of the sites deploys `worker`, `clubdemo` and then `club` without a parameter file. Never pass club settings to a combined deploy. Kitshn forwards the same parameters to every selected Worker and Compose app.
 
 Check the Worker binding names after deployment. Expect only the demo VAPID private key and subject, the push KV namespace and Kitshn Access settings. If the old private demo previously subscribed with a different key, its members may need to resubscribe. Leave the real club's key and subscriptions alone.
 

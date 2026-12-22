@@ -40,8 +40,10 @@ def parsed(value: Any) -> Any:
 
 
 class Export:
-    def __init__(self, con: duckdb.DuckDBPyConnection, members: dict[str, str], timezone: ZoneInfo):
+    def __init__(self, con: duckdb.DuckDBPyConnection, members: dict[str, str], timezone: ZoneInfo, copied_at: int):
+        """`copied_at`, in milliseconds, is the date of what the old server stored without one."""
         self.con = con
+        self.copied_at = copied_at
         self.members = members
         self.timezone = timezone
         self.rows: list[dict] = []
@@ -81,8 +83,7 @@ class Export:
         return self.members.get(owners[0]) if owners else None
 
     def add(self, collection: str, id: str, data: dict, created_by: str | None, row: dict | None = None) -> None:
-        now = self.millis(datetime.now(self.timezone).replace(tzinfo=None))
-        created = self.millis(row["created_at"]) if row else now
+        created = self.millis(row["created_at"]) if row else self.copied_at
         updated = self.millis(row["updated_at"]) if row and row.get("updated_at") else created
         self.rows.append({"collection": collection, "id": id, "data": data, "version": 1, "createdBy": created_by,
                           "createdAt": created, "updatedAt": max(created, updated)})
@@ -187,12 +188,11 @@ class Export:
 
     def preferences(self) -> None:
         """The new app has one preference: the order of the crew."""
-        now = self.millis(datetime.now(self.timezone).replace(tzinfo=None))
         for row in self.query("SELECT user_id, value FROM user_preferences WHERE key = 'crew_sort' ORDER BY user_id"):
             member = self.members.get(row["user_id"])
             if member:
                 self.kv.append({"scope": f"p:{member}", "key": "crew_sort", "value": parsed(row["value"]), "version": 1,
-                                "updatedAt": now, "updatedBy": member})
+                                "updatedAt": self.copied_at, "updatedBy": member})
 
     def run(self) -> dict:
         for part in (self.crew, self.albums, self.locations, self.memes, self.catalog, self.preferences):
@@ -212,7 +212,7 @@ class Export:
 def export(db: Path, members: dict[str, str], out: Path, timezone: ZoneInfo) -> dict:
     con = duckdb.connect(str(db), read_only=True)
     try:
-        club = Export(con, members, timezone)
+        club = Export(con, members, timezone, copied_at=round(db.stat().st_mtime * 1000))
         report = club.run()
     finally:
         con.close()

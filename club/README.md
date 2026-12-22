@@ -1,0 +1,76 @@
+# The club
+
+The app of the climbing club: one [Active Site](https://github.com/Yarden-zamir/kitshn/blob/main/docs/user/active-sites.md) of kitshn. The browser runs the whole app. kitshn stores the data and checks every request, so there is no server of our own. A small [Worker](../worker/README.md) reads Google Photos and sends the notifications.
+
+## Run it
+
+You need Node 24 or later and, for the tests of the export, [uv](https://docs.astral.sh/uv/).
+
+```sh
+npm ci --prefix club
+npm run --prefix club build
+node scripts/move/rehearse.ts --stay
+```
+
+The last command starts the club with made-up climbers, albums, places and pictures, and prints its address. You are an administrator there. Nothing leaves your computer except requests for map tiles and place names to OpenStreetMap. The hooks to the Worker need the real site, so a new album cannot read its Google Photos page here.
+
+To see each change at once, run the app from its source:
+
+```sh
+npm run --prefix club dev                                                        # http://127.0.0.1:5173, in one terminal
+KITSHN_TRY_AS=use club/node_modules/.bin/kitshn try --app club --port 8790 --upstream http://127.0.0.1:5173
+```
+
+Open port 8790. `KITSHN_TRY_AS` says who you are: `anonymous`, `view` (signed in, no member), `use` (a member) or `owner` (an administrator). This club starts empty.
+
+## Check it
+
+```sh
+cd club
+npm run typecheck
+npx vitest --project unit      # pure functions, in under a second
+npx playwright install chromium-headless-shell   # once
+npm run build && npm test      # everything: the rules, the export, the service worker and the pages in a browser
+```
+
+[CI](../.github/workflows/check.yml) runs the same on every pull request.
+
+## Find your way
+
+| Where | What |
+| --- | --- |
+| [site.recipe.ts](site.recipe.ts) | The collections, the uploads, the hooks and **who may do what** |
+| [src/site.ts](src/site.ts) | The only module that talks to kitshn (`/_kitshn/`) |
+| [src/model/](src/model) | Pure functions: the stored rows, the joined club, levels, dates, places |
+| [src/club-data.ts](src/club-data.ts) | The rows in memory and the copy for a start without a connection |
+| [src/actions.ts](src/actions.ts) | Changes that need more than one write |
+| [src/pages/](src/pages) | One folder for each page |
+| [src/ui/](src/ui) | Dialogs, forms, pictures and messages that the pages share |
+| [src/errors.ts](src/errors.ts), [src/pictures.ts](src/pictures.ts), [src/model/dates.ts](src/model/dates.ts) | The one place for errors, pictures and dates |
+| [sw/](sw) | The service worker: start without a connection, and notifications |
+
+Three rules keep it simple:
+
+1. **The recipe decides about permission.** [access.ts](src/model/access.ts) repeats the rules only to hide a button that kitshn would refuse. A test compares both.
+2. **A stored row can hold anything.** A member can write to the site without this app. [rows.ts](src/model/rows.ts) reads every row and drops what has the wrong type.
+3. **Things point at each other by id.** A new name is one write. A deleted climber or place disappears from every album by itself.
+
+## Members
+
+| Who | How they get in | What they can do |
+| --- | --- | --- |
+| Everybody | Opens the address | Read everything, ask to join |
+| Member (`use`) | Signs in with a code by email | Add things, change and delete their own |
+| Administrator (`control`) | The same | Change everything, manage the names of skills and attributes, refresh album covers, send an announcement |
+
+Somebody new types their email address in the sign-in dialog. **Admin Panel → Join Requests** shows it. Anybody can type any address, so check first that you know the person. Then add a Member with this address in kitshn, give them `use` on this site, and tell them. The app sends no message about it.
+
+To end a membership, remove the grant in kitshn. Their things stay, and administrators can change them.
+
+## What to know
+
+- **Everything is public.** Members have to know that before they upload. The [privacy page](src/pages/privacy.tsx) says so.
+- **Old phones.** The service worker lives at `/sw.js`, like the one of the old server. A phone with the old app gets the new one on its next visit. [legacy.ts](src/legacy.ts) removes the old login.
+- **Notifications** carry only a random number. The service worker asks the site for the text, and the site gives it only to a member.
+- **The daily picture of the knowledge page** comes from `static/`, where a [workflow](../.github/workflows/knowledge-snapshot.yml) updates it. The build copies it.
+- **Unused uploads.** The one who uploaded a file or an administrator can delete it. A picture from the move belongs to the administrator who uploaded it. When its owner deletes the meme, the file stays until an administrator removes it.

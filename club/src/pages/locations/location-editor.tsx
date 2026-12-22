@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { change } from "../../site";
 import { nameProblem, type Club, type ClubLocation } from "../../model/club";
 import { groupKey, type Point } from "../../model/places";
@@ -24,6 +24,9 @@ export function LocationEditor({ club, place, onClose }: LocationEditorProps) {
   const [placing, setPlacing] = useState<NewMarker | null>(null);
   const { busy, problem, run } = useWork();
 
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => card.current!.scrollIntoView({ block: "start" }), []); // The taller editor would push its own top away.
+
   const guess = useGuessedPoint(place);
   const markers = edited.length === 0 && place.markers.length === 0 && guess ? [{ ...PARKING, ...guess }] : edited;
 
@@ -48,7 +51,7 @@ export function LocationEditor({ club, place, onClose }: LocationEditorProps) {
       onClose();
     });
   return (
-    <section className="location selected editing" aria-label={`Edit ${place.name}`}>
+    <section ref={card} className="location selected editing" aria-label={`Edit ${place.name}`}>
       <header>
         <input aria-label="Location name" placeholder="Location name" value={name} onChange={(event) => setName(event.target.value)} />
         <div className="location-actions">

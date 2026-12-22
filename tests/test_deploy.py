@@ -20,7 +20,7 @@ def test_only_club_deploy_receives_compose_settings(tmp_path):
     assert "KITSHN_PARAMS_JSON" not in json.dumps(other)
     assert "KITSHN_PARAMS_JSON" not in job["env"]
     assert [line.split(" deploy ")[1] for step in other for line in step.get("run", "").splitlines()
-            if " deploy " in line] == ["--app demoapi", "--app clubdemo"]
+            if " deploy " in line] == ["--app worker", "--app clubdemo", "--app club"]
 
     prepare, deploy = club
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())

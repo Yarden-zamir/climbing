@@ -10,12 +10,17 @@ import argparse
 import colorsys
 import io
 import json
+import os
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+# The container of the old server runs in UTC and stores its local time.
+os.environ["TZ"] = "UTC"
+time.tzset()
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 

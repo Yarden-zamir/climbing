@@ -5,7 +5,7 @@ import { Link } from "../router";
 import { clearPreferences, useMe } from "../site";
 import { ask, Dialog } from "../ui/dialog";
 import { useLeave } from "../ui/overlay";
-import { toast, toastProblem } from "../ui/toast";
+import { toastProblem } from "../ui/toast";
 import { NotificationSettings } from "./notification-settings";
 import { signIn } from "./sign-in";
 import { signOut } from "./sign-out";
@@ -51,7 +51,7 @@ async function askToClear() {
   if (!(await ask({ title: "Clear Preferences", text, yes: "Clear", danger: true }))) return;
   try {
     await clearPreferences();
-    toast("Preferences cleared", { tone: "success" });
+    location.reload();
   } catch (error) {
     toastProblem(error);
   }

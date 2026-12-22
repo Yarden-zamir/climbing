@@ -56,7 +56,9 @@ export async function startClub(): Promise<void> {
   });
   const current = refresh();
   const copy = await offlineCopy.read();
-  if (copy && !state.get().club && !state.get().problem) {
+  // Without a connection the request fails before the copy is there. A visitor whom the site refused gets no copy.
+  const { club, problem } = state.get();
+  if (copy && !club && (!problem || isOffline(problem))) {
     stored = { ...copy, ...stored };
     show();
   }
