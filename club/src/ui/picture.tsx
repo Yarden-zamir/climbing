@@ -1,4 +1,4 @@
-import { useState, type PointerEvent, type WheelEvent } from "react";
+import { useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import type { ClubClimber } from "../model/club";
 import { draw, openPicture, pictureUrl, type ReadyPicture } from "../pictures";
 import { Dialog } from "./dialog";
@@ -86,17 +86,25 @@ function CropDialog({ image, onClose, onDone }: { image: ImageBitmap; onClose: (
   const side = shortest / zoom;
   const x = between(center.x - side / 2, 0, image.width - side);
   const y = between(center.y - side / 2, 0, image.height - side);
+  const last = useRef({ x: 0, y: 0 });
+  const press = (event: PointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary) return; // A second finger would make the picture jump.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    last.current = { x: event.clientX, y: event.clientY };
+  };
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     const pixels = side / event.currentTarget.clientWidth;
-    setCenter({ x: x + side / 2 - event.movementX * pixels, y: y + side / 2 - event.movementY * pixels });
+    const { x: beforeX, y: beforeY } = last.current;
+    last.current = { x: event.clientX, y: event.clientY };
+    setCenter({ x: x + side / 2 - (event.clientX - beforeX) * pixels, y: y + side / 2 - (event.clientY - beforeY) * pixels });
   };
   const wheel = (event: WheelEvent) => setZoom(between(zoom * Math.exp(-event.deltaY / 500), 1, 5));
   return (
     <Dialog title="Crop Profile Image" onClose={onClose}>
       <div
         className="crop"
-        onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+        onPointerDown={press}
         onPointerMove={drag}
         onWheel={wheel}
       >

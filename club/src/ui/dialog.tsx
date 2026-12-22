@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { signal } from "../signal";
 
 type DialogProps = { title: ReactNode; onClose: () => void; children: ReactNode; className?: string };
@@ -8,7 +8,8 @@ export function Dialog({ title, onClose, children, className = "" }: DialogProps
   const titleId = useId(); // One dialog can open another.
   const element = useRef<HTMLDialogElement>(null);
   const pressed = useRef<EventTarget>(null);
-  useEffect(() => {
+  // A layout effect ends before the dialog leaves the page. A closed dialog gives the focus back only while it is there.
+  useLayoutEffect(() => {
     const dialog = element.current!;
     dialog.showModal();
     dialog.focus(); // Not the close button: that looks as if closing were the next step.

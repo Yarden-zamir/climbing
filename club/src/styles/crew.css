@@ -40,6 +40,7 @@
   th button::after { content: " ⇅"; color: #888; font-size: 0.8em; }
   th[aria-sort="descending"] button::after { content: " ↓"; }
   th[aria-sort="ascending"] button::after { content: " ↑"; }
+  .col-name button { padding: 0; border: 0; background: none; font-weight: inherit; text-align: start; overflow-wrap: anywhere; }
   .col-home a { text-decoration: none; }
   .col-home a:hover { text-decoration: underline; }
 }

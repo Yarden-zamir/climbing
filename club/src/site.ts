@@ -30,7 +30,7 @@ type Contract = {
 
 const site = createSite<Contract>({ live: false });
 export const { useMe, useRelease } = createHooks(site);
-export const { login, logout, watch } = site;
+export const { login, logout, me, watch } = site;
 /** The sign-in for another tab, for somebody whose session ends while they type. */
 export const SIGN_IN_PAGE = "/_kitshn/login?next=%2Fcrew";
 

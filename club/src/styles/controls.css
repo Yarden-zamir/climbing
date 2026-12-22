@@ -281,6 +281,7 @@ fieldset.chips legend { float: left; width: 100%; }
 /* Toasts */
 .toasts {
   position: fixed;
+  z-index: 1200;
   inset: 90px 1.5rem auto auto;
   margin: 0;
   padding: 0;

@@ -50,7 +50,9 @@ export function Cover({ album: { cover, title }, size }: { album: Pick<ClubAlbum
           draggable={false}
           // Google Photos refuses some pictures when it learns which site asks.
           referrerPolicy="no-referrer"
-          onError={(event) => event.currentTarget.remove()}
+          // Hidden and not removed: React still owns it, and the next cover can load.
+          onError={(event) => (event.currentTarget.style.visibility = "hidden")}
+          onLoad={(event) => (event.currentTarget.style.visibility = "")}
         />
       )}
     </div>

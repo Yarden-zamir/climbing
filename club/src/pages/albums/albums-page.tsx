@@ -28,7 +28,7 @@ export function AlbumsPage({ club }: { club: Club }) {
     navigate(withParams({ people: people.join(",") || null, locations: locations.join(",") || null }), { replace: true });
 
   const spotlight = search.get("album");
-  useSpotlight(spotlight);
+  useSpotlight(spotlight, shown.some((album) => album.url === spotlight));
   const adding = useAddForm();
   return (
     <>
@@ -61,12 +61,12 @@ export function AlbumsPage({ club }: { club: Club }) {
 }
 
 const SPOTLIGHT_MS = 6000;
-/** A link to one album shows it among the others, and lets go of it after a while. */
-function useSpotlight(url: string | null) {
+/** A link to one album shows it among the others, and lets go of it after a while. A new album comes only with the current rows. */
+function useSpotlight(url: string | null, isThere: boolean) {
   useEffect(() => {
-    if (!url) return;
+    if (!url || !isThere) return;
     document.querySelector(".album-card.spotlight")?.scrollIntoView({ block: "center", behavior: "smooth" });
     const timer = setTimeout(() => navigate(withParams({ album: null }), { replace: true }), SPOTLIGHT_MS);
     return () => clearTimeout(timer);
-  }, [url]);
+  }, [url, isThere]);
 }

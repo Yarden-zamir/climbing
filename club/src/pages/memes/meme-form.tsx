@@ -14,8 +14,11 @@ export function MemeForm({ onClose }: { onClose: () => void }) {
   const { busy, problem, run } = useWork();
   const choose = (files: File[]) =>
     run(async () => {
-      const ready = await Promise.all(files.map(preparePicture));
+      const read = await Promise.allSettled(files.map(preparePicture));
+      const ready = read.flatMap((each) => (each.status === "fulfilled" ? [each.value] : []));
       setChosen((before) => [...before, ...ready.map((picture) => ({ ...picture, preview: URL.createObjectURL(picture.file) }))]);
+      const failed = read.find((each) => each.status === "rejected");
+      if (failed) throw failed.reason; // The others stay.
     });
   const save = async () => {
     const all = chosen;

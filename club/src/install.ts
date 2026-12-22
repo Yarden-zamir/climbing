@@ -1,4 +1,5 @@
 /** Installing the app on a phone or computer. Chrome offers a button; the other browsers have a place in their menu. */
+import { isAppleMobile } from "./device";
 import { signal } from "./signal";
 
 type InstallPrompt = Event & { prompt(): Promise<unknown> };
@@ -14,7 +15,7 @@ addEventListener("appinstalled", () => offered.set(null));
 export const isInstalled = () => matchMedia("(display-mode: standalone)").matches;
 
 export function installSteps(): string[] {
-  if (/iPhone|iPad/.test(navigator.userAgent))
+  if (isAppleMobile())
     return ["Tap the Share button.", "Scroll down and tap “Add to Home Screen”.", "Tap “Add”."];
   if (/Android/.test(navigator.userAgent))
     return ["Tap the menu button (⋮) of the browser.", "Tap “Add to Home screen”.", "Tap “Add”."];

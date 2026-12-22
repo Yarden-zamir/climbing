@@ -4,15 +4,18 @@
  */
 import { add, change, latestClimber, remove } from "./club-data";
 import { statusOf } from "./errors";
-import type { ClubAlbum, ClubClimber, ClubLocation } from "./model/club";
+import { nameProblem, type ClubAlbum, type ClubClimber, type ClubLocation } from "./model/club";
 import type { Album, Climber, Kept, Learned, Location, Meme } from "./model/rows";
 import { discard, withPicture, type ReadyPicture } from "./pictures";
 import { tellMembers } from "./site";
 
+const namesOf = (things: { name: string }[]) => things.map((thing) => thing.name);
+
 type ClimberFields = Pick<Climber, "name" | "homes" | "skills">;
 
 export async function addClimber(fields: ClimberFields, face: ReadyPicture | null): Promise<string> {
-  const save = (picture: Climber["face"]) => add("crew", { ...fields, achievements: [], tags: [], face: picture });
+  const save = (picture: Climber["face"]) =>
+    add("crew", { ...fields, achievements: [], tags: [], face: picture }, (club) => nameProblem(fields.name, namesOf(club.crew)));
   const { id } = await (face ? withPicture(face, "face", save) : save(null));
   tellMembers({ type: "crew_member_added", name: fields.name });
   return id;
@@ -36,7 +39,9 @@ export async function deleteClimber(climber: ClubClimber) {
 export type LearnedOnAlbum = Record<string, { skills: string[]; achievements: string[] }>;
 
 export async function addAlbum(album: Album, crew: ClubClimber[]): Promise<string> {
-  const { id } = await add("albums", album);
+  const { id } = await add("albums", album, (club) =>
+    club.albums.some((each) => each.url === album.url) ? "This album already exists." : null,
+  );
   tellMembers({
     type: "album_created",
     title: album.title,
@@ -92,4 +97,6 @@ export async function deleteLocation(location: ClubLocation, moveTo: string | nu
 }
 
 export const addLocation = async (fields: Pick<Location, "name"> & Partial<Location>): Promise<string> =>
-  (await add("locations", { description: "", approach: "", markers: [], attributes: [], ...fields })).id;
+  (await add("locations", { description: "", approach: "", markers: [], attributes: [], ...fields }, (club) =>
+    nameProblem(fields.name, namesOf(club.locations)),
+  )).id;
