@@ -99,6 +99,7 @@ describe("a guest", () => {
 
 describe("a member", () => {
   const visitClub = (path: string, options?: Parameters<typeof visit>[2]) => visit(browser, site.url + path, options);
+  /** The app sends these after the change is saved and does not wait for them. */
   const news = (calls: Visit["calls"]) => calls.filter(({ hook }) => hook === "notify").map(({ payload }) => payload);
 
   it("adds, changes and deletes a climber with a face", async () => {
@@ -114,7 +115,7 @@ describe("a member", () => {
     await page.getByRole("img", { name: "Rae Park" }).waitFor();
     const stored = row("crew", "Rae Park")!;
     expect(stored).toMatchObject({ createdBy: MEMBER, data: { homes: ["Jerusalem"], skills: [{ name: "Belay" }], face: { width: 400, height: 400 } } });
-    expect(news(calls)).toEqual([{ type: "crew_member_added", name: "Rae Park" }]);
+    await expect.poll(() => news(calls)).toEqual([{ type: "crew_member_added", name: "Rae Park" }]);
 
     await page.getByRole("button", { name: "Edit Rae Park" }).click();
     await form.getByLabel("Full Name").fill("Rae Parker");
@@ -155,7 +156,7 @@ describe("a member", () => {
     const album = row("albums", "Morning light")!;
     expect(album).toMatchObject({ createdBy: MEMBER, data: { url, day: "2026-06-06", location: "cove", crew: ["leo", "mina"] } });
     expect(row("crew", "Leo Brook")!.data.achievements).toEqual([{ name: "Multi pitch", album: album.id }]);
-    expect(news(calls)).toMatchObject([{ type: "album_created", title: "Morning light", crew: ["Leo Brook", "Mina Vale"] }]);
+    await expect.poll(() => news(calls)).toMatchObject([{ type: "album_created", title: "Morning light", crew: ["Leo Brook", "Mina Vale"] }]);
 
     await page.getByRole("button", { name: "Edit albums" }).click();
     expect(await page.getByRole("button", { name: "Golden hour" }).isDisabled()).toBe(true);
@@ -224,7 +225,7 @@ describe("a member", () => {
     await page.getByLabel("Meme Images").setInputFiles([PICTURE, { ...PICTURE, name: "second.png" }]);
     await page.getByRole("button", { name: "Add 2 Memes" }).click();
     await expect.poll(() => page.getByRole("img", { name: "Meme", exact: true }).count()).toBe(2);
-    expect(news(calls)).toHaveLength(2);
+    await expect.poll(() => news(calls)).toHaveLength(2);
     await page.getByRole("button", { name: "Meme options" }).first().click();
     await page.getByRole("button", { name: "Delete" }).click();
     await confirm(page);

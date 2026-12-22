@@ -132,7 +132,7 @@ function LocationPicker({ club, chosen, onChange }: LocationPickerProps) {
     });
   return (
     <fieldset className="picker">
-      <legend>Location</legend>
+      <legend>Location (optional)</legend>
       <div className="options" role="group">
         {club.locations.map((place) => (
           <label key={place.id} className="option">
@@ -143,7 +143,7 @@ function LocationPicker({ club, chosen, onChange }: LocationPickerProps) {
         ))}
       </div>
       {name === null ? (
-        <button type="button" className="button" onClick={() => setName("")}>➕ Add new location…</button>
+        <button type="button" className="button" onClick={() => setName("")}>+ Add new location…</button>
       ) : (
         <div className="add-row">
           <input aria-label="Name of the new location" placeholder="Name of the new location" autoFocus value={name} onChange={(event) => setName(event.target.value)} />
@@ -186,7 +186,7 @@ function CrewPicker({ club, chosen, learned, onChange, onLearned }: CrewPickerPr
           </div>
         ))}
       </div>
-      <button type="button" className="button" onClick={() => setAdding(true)}>➕ Add New Person</button>
+      <button type="button" className="button" onClick={() => setAdding(true)}>+ Add New Person</button>
       {adding && (
         <ClimberForm
           club={club}
