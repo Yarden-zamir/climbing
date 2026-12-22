@@ -1,4 +1,4 @@
-"""Exercise the workflow's club parameter step with synthetic settings only."""
+"""Exercise the workflow's parameter step for the old server with synthetic settings only."""
 
 import json
 import os
@@ -10,19 +10,19 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_only_club_deploy_receives_compose_settings(tmp_path):
+def test_only_the_old_server_receives_compose_settings(tmp_path):
     job = yaml.safe_load((ROOT / ".github/workflows/kitshn.yml").read_text())["jobs"]["deploy"]
-    assert set(job["strategy"]["matrix"]["target"]) == {"club", "demo"}
-    assert job["environment"] == "${{ matrix.target == 'club' && 'prod' || '' }}"
-    club = [step for step in job["steps"] if step.get("if") == "matrix.target == 'club'"]
-    other = [step for step in job["steps"] if step not in club]
+    assert set(job["strategy"]["matrix"]["target"]) == {"server", "sites"}
+    assert job["environment"] == "${{ matrix.target == 'server' && 'prod' || '' }}"
+    server = [step for step in job["steps"] if step.get("if") == "matrix.target == 'server'"]
+    other = [step for step in job["steps"] if step not in server]
     assert "secrets." not in json.dumps(other)
     assert "KITSHN_PARAMS_JSON" not in json.dumps(other)
     assert "KITSHN_PARAMS_JSON" not in job["env"]
     assert [line.split(" deploy ")[1] for step in other for line in step.get("run", "").splitlines()
             if " deploy " in line] == ["--app worker", "--app clubdemo", "--app club"]
 
-    prepare, deploy = club
+    prepare, deploy = server
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     settings = {key for key, value in compose["services"]["app"]["environment"].items() if ":?" in value}
     assert settings

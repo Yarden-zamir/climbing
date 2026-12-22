@@ -39,7 +39,7 @@ This goes through all of the steps below on your computer and checks that every 
 5. **Import the rows.** This replaces all rows and preferences of the site.
 
    ```sh
-   uv run --no-project python -c 'import json, sys; print(json.dumps({"cardId": sys.argv[1], "snapshot": json.load(sys.stdin)}))' <card id> < ~/move/snapshot.json > ~/move/import.json
+   jq --arg card <card id> '{cardId: $card, snapshot: .}' ~/move/snapshot.json > ~/move/import.json
    kitshn op site.import --input ~/move/import.json
    ```
 
