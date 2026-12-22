@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { isAlbumLink, readers } from "../../src/model/rows";
+import { pictureUrl } from "../../src/pictures";
 
-const picture = { upload: "u1", url: "/_kitshn/uploads/u1", width: 2, height: 1 };
+const picture = { upload: "3f0c7e52-1b2a-4c3d-8e4f-5a6b7c8d9e0f", width: 2, height: 1 };
 
 it("keeps what is right and drops the rest of a row", () => {
   expect(readers.crew({ name: "Mina", homes: ["Haifa", 7], skills: [{ name: "Belay", album: "a" }, { name: 1 }, null], tags: "x", face: picture })).toEqual({
@@ -24,5 +25,14 @@ it("lets no address of another host into a link or a picture", () => {
   }
   const url = "https://photos.app.goo.gl/MadeUp1";
   expect(readers.albums({ url, cover: "https://example.org/x.png", day: "June" })).toMatchObject({ url, cover: "", day: "" });
-  expect(readers.memes({ pictures: [{ ...picture, url: "https://example.org/x.png" }] })).toBeNull();
+});
+
+it("shows only an upload of this site as a picture", () => {
+  for (const upload of ["../../cdn-cgi/access/logout", "..", "", "a/b", "a?b", "%2e%2e", "https://example.org/x.png", 7]) {
+    expect(readers.memes({ pictures: [{ ...picture, upload, url: "/_kitshn/uploads/x" }] })).toBeNull();
+    expect(readers.crew({ name: "Mina", face: { ...picture, upload } })?.face).toBeNull();
+  }
+  // Whatever address a row holds, the app makes its own from the id.
+  const [shown] = readers.memes({ pictures: [{ ...picture, url: "/_kitshn/uploads/../../cdn-cgi/access/logout" }] })!.pictures;
+  expect(pictureUrl(shown!)).toBe(`/_kitshn/uploads/${picture.upload}`);
 });

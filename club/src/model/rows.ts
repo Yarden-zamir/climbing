@@ -5,7 +5,8 @@
  * keeps what has the right type and replaces the rest with an empty value. Things point at each other by row id: a
  * climber or a place changes its name in one row, and a deleted one disappears from every album by itself.
  */
-export type Picture = { upload: string; url: string; width?: number; height?: number };
+/** A picture by the id of its upload. The address comes from the id (src/pictures.ts), so no row can point anywhere else. */
+export type Picture = { upload: string; width?: number; height?: number };
 /** A skill or an achievement, with the album of the day when somebody noted it. */
 export type Learned = { name: string; album?: string };
 
@@ -66,12 +67,13 @@ const list = <T>(value: unknown, read: (item: unknown) => T | null): T[] =>
   Array.isArray(value) ? value.map(read).filter((item) => item !== null) : [];
 const word = (value: unknown) => text(value) || null;
 
+/** The ids of kitshn. A dot or a slash would lead out of the uploads: every visitor asks for the address of a picture. */
+const UPLOAD_ID = /^[A-Za-z0-9_-]{1,64}$/;
 function readPicture(value: unknown): Picture | null {
-  const { upload, url, width, height } = fields(value);
-  // Only files of this site: a stored address of another host would report every visitor to it.
-  if (!text(upload) || !text(url).startsWith("/_kitshn/uploads/")) return null;
+  const { upload, width, height } = fields(value);
+  if (!UPLOAD_ID.test(text(upload))) return null;
   const size = Number(width) > 0 && Number(height) > 0 ? { width: Number(width), height: Number(height) } : {};
-  return { upload: text(upload), url: text(url), ...size };
+  return { upload: text(upload), ...size };
 }
 
 function readLearned(value: unknown): Learned | null {

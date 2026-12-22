@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addAlbum, addLocation, noteLearned, type LearnedOnAlbum } from "../../actions";
+import { change, remove } from "../../club-data";
 import { explain } from "../../errors";
 import { mayChange } from "../../model/access";
 import { nameProblem, type Club, type ClubAlbum, type ClubClimber } from "../../model/club";
 import { isAlbumLink } from "../../model/rows";
-import { change, readAlbumPage, remove, type AlbumPage } from "../../site";
+import { readAlbumPage, type AlbumPage } from "../../site";
 import { ask, Dialog } from "../../ui/dialog";
 import { Field, Form, useWork } from "../../ui/form";
+import { Problem } from "../../ui/problem";
 import { Face } from "../../ui/picture";
 import { toast, toastProblem } from "../../ui/toast";
 import { useVisitor } from "../../visitor";
@@ -93,11 +95,15 @@ const TYPING_MS = 500;
 type LinkState = { busy: boolean; page: AlbumPage | null; problem: string | null };
 const NOTHING: LinkState = { busy: false, page: null, problem: null };
 
-/** Reads the album behind a link as soon as somebody stops typing. */
+/** Reads the album behind a link as soon as somebody stops typing, and again when they signed in again. */
 function useAlbumLink(value: string, club: Club): LinkState {
   const [state, setState] = useState(NOTHING);
+  const { canUse } = useVisitor();
   const url = value.trim();
+  const read = useRef("");
   useEffect(() => {
+    if (url && url === read.current) return;
+    read.current = "";
     setState(NOTHING);
     if (!url) return;
     let stopped = false;
@@ -107,7 +113,10 @@ function useAlbumLink(value: string, club: Club): LinkState {
       if (club.albums.some((album) => album.url === url)) return show({ problem: "This album already exists." });
       show({ busy: true });
       await readAlbumPage(url).then(
-        (page) => show({ page }),
+        (page) => {
+          if (!stopped) read.current = url;
+          show({ page });
+        },
         (error: unknown) => show({ problem: explain(error) }),
       );
     }, TYPING_MS);
@@ -115,7 +124,7 @@ function useAlbumLink(value: string, club: Club): LinkState {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [url]);
+  }, [url, canUse]);
   return state;
 }
 
@@ -150,7 +159,7 @@ function LocationPicker({ club, chosen, onChange }: LocationPickerProps) {
           <button type="button" className="button primary" disabled={busy || !name.trim()} onClick={create}>Add</button>
         </div>
       )}
-      {problem && <p className="problem" role="alert">{problem}</p>}
+      <Problem error={problem} />
     </fieldset>
   );
 }

@@ -1,14 +1,15 @@
 import { useState, type PointerEvent, type WheelEvent } from "react";
 import type { ClubClimber } from "../model/club";
-import { draw, openPicture, type ReadyPicture } from "../pictures";
+import { draw, openPicture, pictureUrl, type ReadyPicture } from "../pictures";
 import { Dialog } from "./dialog";
 import { useWork } from "./form";
+import { Problem } from "./problem";
 
 type FaceProps = { climber: Pick<ClubClimber, "name" | "face" | "isNew">; className?: string };
 /** The face of a climber, or the initials. */
 export function Face({ climber: { name, face, isNew }, className = "" }: FaceProps) {
   const classes = `face ${isNew ? "new" : ""} ${className}`;
-  if (face) return <img className={classes} src={face.url} alt={name} loading="lazy" draggable={false} />;
+  if (face) return <img className={classes} src={pictureUrl(face)} alt={name} loading="lazy" draggable={false} />;
   const initials = name.split(/\s+/).slice(0, 2).map((word) => [...word][0]?.toUpperCase());
   return <span className={classes} role="img" aria-label={name}>{initials}</span>;
 }
@@ -26,7 +27,7 @@ export function FaceField({ face, onChange }: { face: string | null; onChange: (
       <DropArea label="Profile Image" hint="Click to select image or drag & drop" onFiles={(files) => open(files[0])}>
         {preview && <img className="face large" src={preview} alt="The chosen face" />}
       </DropArea>
-      {problem && <p className="problem" role="alert">{problem}</p>}
+      <Problem error={problem} />
       {image && (
         <CropDialog
           image={image}
@@ -114,7 +115,7 @@ function CropDialog({ image, onClose, onDone }: { image: ImageBitmap; onClose: (
         Zoom
         <input type="range" min="1" max="5" step="0.01" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
       </label>
-      {problem && <p className="problem" role="alert">{problem}</p>}
+      <Problem error={problem} />
       <div className="actions">
         <button type="button" className="button" onClick={onClose}>Cancel</button>
         <button

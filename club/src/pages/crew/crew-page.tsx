@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { useMemberAction } from "../../account/sign-in";
+import { useAddForm } from "../../account/add-form";
 import { mayChange } from "../../model/access";
-import { DEFAULT_SORT, readSort, sameName, sortCrew, UNCOUNTED_TAG, type Club, type CrewSort } from "../../model/club";
+import { DEFAULT_SORT, readSort, sameName, sortCrew, UNCOUNTED_TAG, type Club, type ClubClimber, type CrewSort } from "../../model/club";
 import { navigate, useRoute, withParams } from "../../router";
 import { readPreference, savePreference } from "../../site";
 import { Fab, Fabs, useLeave } from "../../ui/overlay";
@@ -15,19 +15,19 @@ const SORT_PREFERENCE = "crew_sort";
 
 export function CrewPage({ club }: { club: Club }) {
   const visitor = useVisitor();
-  const memberAction = useMemberAction();
   const { search } = useRoute();
   const [sort, setSort] = useSavedSort();
-  const [dialog, setDialog] = useState<"edit" | "items" | null>(null);
+  const adding = useAddForm();
+  /** The open form, with the climber as they were when somebody opened it. */
+  const [form, setForm] = useState<{ kind: "edit" | "items"; climber: ClubClimber } | null>(null);
 
-  const adding = search.get("action") === "add";
   const wanted = search.get("highlight")?.split(",") ?? [];
   const selected = club.crew.filter((climber) => wanted.some((name) => sameName(name, climber.name)));
   const only = selected.length === 1 ? selected[0] : undefined;
   const editable = only && mayChange(visitor, only) ? only : undefined;
 
   const select = (name: string | null) => navigate(withParams({ highlight: name }), { replace: true });
-  const table = useLeave<HTMLDivElement>(() => select(null), selected.length > 0 && dialog === null);
+  const table = useLeave<HTMLDivElement>(() => select(null), selected.length > 0 && form === null);
 
   return (
     <>
@@ -39,34 +39,22 @@ export function CrewPage({ club }: { club: Club }) {
         selected={selected}
         onSort={setSort}
         onSelect={(climber) => select(climber === only ? null : climber.name)}
-        onAddItems={editable && (() => setDialog("items"))}
+        onAddItems={editable && (() => setForm({ kind: "items", climber: editable }))}
       />
       <Fabs>
-        <Fab
-          tone="add"
-          icon="➕"
-          label="Add a climber"
-          onClick={memberAction(() => navigate(withParams({ action: "add" })), "/crew?action=add")}
-        />
-        {editable && <Fab tone="edit" icon="✏️" label={`Edit ${editable.name}`} onClick={() => setDialog("edit")} />}
+        <Fab tone="add" icon="➕" label="Add a climber" onClick={adding.start} />
+        {editable && <Fab tone="edit" icon="✏️" label={`Edit ${editable.name}`} onClick={() => setForm({ kind: "edit", climber: editable })} />}
       </Fabs>
-      {adding && visitor.canUse && (
+      {adding.open && <ClimberForm club={club} onClose={adding.close} onSaved={(name) => adding.close({ highlight: name })} />}
+      {form?.kind === "edit" && (
         <ClimberForm
           club={club}
-          onClose={() => navigate(withParams({ action: null }), { replace: true })}
-          onSaved={(name) => navigate(withParams({ action: null, highlight: name }), { replace: true })}
+          climber={form.climber}
+          onClose={() => setForm(null)}
+          onSaved={(name) => (setForm(null), select(name))}
         />
       )}
-      {editable && dialog === "edit" && (
-        <ClimberForm
-          key={editable.id}
-          club={club}
-          climber={editable}
-          onClose={() => setDialog(null)}
-          onSaved={(name) => (setDialog(null), select(name))}
-        />
-      )}
-      {editable && dialog === "items" && <ItemsDialog club={club} climber={editable} onClose={() => setDialog(null)} />}
+      {form?.kind === "items" && <ItemsDialog club={club} climber={form.climber} onClose={() => setForm(null)} />}
     </>
   );
 }

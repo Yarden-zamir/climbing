@@ -32,9 +32,12 @@ try {
   console.log(`${snapshot.rows.length} rows and ${snapshot.kv.length} preferences`);
 
   console.log("\n4. The pictures");
-  const quiet = { headless: true, log: (line: string) => /pictures|Sign in/.test(line) && console.log(line) };
+  const quiet = { headless: true, log: (line: string) => /^\d+ pictures|Sign in/.test(line) && console.log(line) };
   await uploadPictures(site.url, join(folder, "move"), quiet);
   console.log("Again, as after a problem:");
+  await uploadPictures(site.url, join(folder, "move"), quiet);
+  console.log("After another import, which empties the pictures of the rows:");
+  site.load(snapshot);
   await uploadPictures(site.url, join(folder, "move"), quiet);
 
   console.log("\n5. What arrived");
@@ -49,7 +52,7 @@ try {
   });
   if (shown !== pictures.length || site.uploads() !== pictures.length || problems.length > 0)
     throw new Error(`${shown} of ${pictures.length} pictures arrived, and ${problems.length} rows differ.`);
-  console.log(`Every row with its author and its date, and all ${shown} pictures.`);
+  console.log(`Every row with its author and its date, and all ${shown} pictures, with no file left over.`);
 
   if (process.argv.includes("--stay")) {
     console.log(`\nLook at it: ${site.url} (as an administrator). Ctrl-C stops it.`);

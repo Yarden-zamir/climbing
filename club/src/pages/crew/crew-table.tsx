@@ -9,6 +9,7 @@ const COLUMNS: { key: SortKey; title: string }[] = [
   { key: "name", title: "Name" },
   { key: "location", title: "Location" },
   { key: "skills", title: "Attributes" },
+  { key: "new", title: "New" },
   { key: "level", title: "Level" },
   { key: "climbs", title: "Climbs" },
 ];
@@ -106,6 +107,7 @@ function ClimberRow({ climber, selected, levelOpen, onLevel, onSelect, onAddItem
         ))}
         {onAddItems && <button className="badge plus" title="Add skill" aria-label={`Add skills to ${name}`} onClick={onAddItems}>+</button>}
       </td>
+      <td className="col-new">{climber.isNew ? "Yes" : "No"}</td>
       <td className="col-level">
         <button className="level-badge" aria-expanded={levelOpen} onClick={onLevel}>Lv. {level.total}</button>
       </td>

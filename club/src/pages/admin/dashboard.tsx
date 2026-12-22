@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { refreshCovers, type Progress } from "../../covers";
 import type { Club } from "../../model/club";
 import { useWork } from "../../ui/form";
+import { Problem } from "../../ui/problem";
 
 export function Dashboard({ club }: { club: Club }) {
   const counts = { Climbers: club.crew, Albums: club.albums, Locations: club.locations, Memes: club.memes };
@@ -32,7 +33,7 @@ export function Dashboard({ club }: { club: Club }) {
             {progress.failed.length > 0 && <>. Google Photos did not show: {progress.failed.join(", ")}</>}
           </p>
         )}
-        {problem && <p className="problem" role="alert">{problem}</p>}
+        <Problem error={problem} />
       </section>
     </>
   );

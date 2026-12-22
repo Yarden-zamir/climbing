@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { formatMoment } from "../../model/dates";
 import { joinRequests, removeJoinRequest } from "../../site";
 import { useWork } from "../../ui/form";
+import { Problem } from "../../ui/problem";
 
 type Requests = Awaited<ReturnType<typeof joinRequests>>;
 export function JoinRequests() {
@@ -17,7 +18,7 @@ export function JoinRequests() {
         Anybody can type any address here, so check first that you know the person. Then add them as a member in kitshn, tell them
         that they can sign in, and remove the request.
       </p>
-      {problem && <p className="problem" role="alert">{problem}</p>}
+      <Problem error={problem} />
       {page?.rows.length === 0 && <p>Nobody is waiting.</p>}
       <ul className="requests">
         {page?.rows.map((request) => (

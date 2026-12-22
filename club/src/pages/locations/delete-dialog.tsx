@@ -16,6 +16,7 @@ export function DeleteDialog({ club, place, onClose }: { club: Club; place: Club
   const remove = async () => {
     await deleteLocation(place, moveTo || null, movable);
     toast(`${place.name} deleted`, { tone: "success" });
+    onClose();
   };
   return (
     <Dialog title={`Delete location "${place.name}"?`} className="small" onClose={onClose}>

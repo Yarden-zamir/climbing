@@ -1,9 +1,9 @@
-import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { ProfileMenu } from "./account/profile-menu";
 import { SignIn, signIn } from "./account/sign-in";
 import { signOut } from "./account/sign-out";
 import { refresh, useClubState } from "./club-data";
-import { explain } from "./errors";
+import { explain, isRefused, statusOf } from "./errors";
 import { isWaiting } from "./model/access";
 import type { Club } from "./model/club";
 import { AlbumsPage } from "./pages/albums/albums-page";
@@ -12,14 +12,15 @@ import { KnowledgePage } from "./pages/knowledge";
 import { MemesPage } from "./pages/memes/memes-page";
 import { PrivacyPage } from "./pages/privacy";
 import { Link, useRoute } from "./router";
-import { useRelease } from "./site";
+import { SIGN_IN_PAGE, useRelease } from "./site";
 import { Questions } from "./ui/dialog";
+import { Boundary, part } from "./ui/problem";
 import { Toasts } from "./ui/toast";
 import { useVisitor } from "./visitor";
 
 // The map library is larger than the rest of the app together, and only administrators open their page.
-const LocationsPage = lazy(async () => ({ default: (await import("./pages/locations/locations-page")).LocationsPage }));
-const AdminPage = lazy(async () => ({ default: (await import("./pages/admin/admin-page")).AdminPage }));
+const LocationsPage = part(async () => (await import("./pages/locations/locations-page")).LocationsPage);
+const AdminPage = part(async () => (await import("./pages/admin/admin-page")).AdminPage);
 
 const PAGES: Record<string, { title: string; page: ComponentType<{ club: Club }> }> = {
   "/crew": { title: "Crew", page: CrewPage },
@@ -54,7 +55,7 @@ export function App() {
       </nav>
       <WaitingNote />
       <main key={current}>
-        <Boundary>
+        <Boundary fallback={(error) => <BrokenPage error={error} />}>
           <Suspense fallback={<Loading />}>
             <Page path={current} />
           </Suspense>
@@ -76,19 +77,34 @@ function Page({ path }: { path: string }) {
   if (Text) return <Text />;
   const ClubPage = PAGES[path]?.page;
   if (!ClubPage) return <Message title="There is no such page"><Link className="button primary" href="/crew">Go to the crew</Link></Message>;
-  if (club) return <ClubPage club={club} />;
+  if (club)
+    return (
+      <>
+        {isRefused(problem) && <EndedNote ended={statusOf(problem) === 403 ? "You cannot open the club any more." : "You are not signed in any more."} />}
+        <ClubPage club={club} />
+      </>
+    );
   if (!problem) return <Loading />;
-  const { status } = problem as { status?: number };
+  if (isRefused(problem))
+    return (
+      <Message title="The club is for its members" text="Sign in to see it.">
+        <button className="button primary" onClick={() => signIn()}>Sign in</button>
+      </Message>
+    );
   return (
     <Message title="The club could not load" text={explain(problem)}>
-      {status === 401 || status === 403 ? (
-        <button className="button primary" onClick={() => signIn()}>Sign in</button>
-      ) : (
-        <button className="button primary" onClick={() => refresh()}>Try again</button>
-      )}
+      <button className="button primary" onClick={() => refresh()}>Try again</button>
     </Message>
   );
 }
+
+/** The page stays, because somebody may be typing. The sign-in opens in another tab for the same reason. */
+const EndedNote = ({ ended }: { ended: string }) => (
+  <p className="note top" role="status">
+    {ended}
+    <a className="button" href={SIGN_IN_PAGE} target="_blank" rel="noopener">Sign in</a>
+  </p>
+);
 
 const Loading = () => <div className="loading" role="status" aria-label="Loading" />;
 
@@ -100,19 +116,11 @@ const Message = ({ title, text, children }: { title: string; text?: string; chil
   </section>
 );
 
-/** Keeps the navigation usable when a page fails, for example because its part of the app did not load. */
-class Boundary extends Component<{ children: ReactNode }, { error: unknown }> {
-  override state = { error: null };
-  static getDerivedStateFromError = (error: unknown) => ({ error });
-  override render() {
-    if (!this.state.error) return this.props.children;
-    return (
-      <Message title="This page did not load" text={explain(this.state.error)}>
-        <button className="button primary" onClick={() => location.reload()}>Load again</button>
-      </Message>
-    );
-  }
-}
+const BrokenPage = ({ error }: { error: unknown }) => (
+  <Message title="This page did not load" text={explain(error)}>
+    <button className="button primary" onClick={() => location.reload()}>Load again</button>
+  </Message>
+);
 
 /** For somebody who has signed in and is no member: without this note, every button would ask to sign in again. */
 function WaitingNote() {

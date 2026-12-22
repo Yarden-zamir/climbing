@@ -1,11 +1,11 @@
 /** The export of the old database: what it writes has to be what the new app reads, field by field. */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildClub, type StoredClub } from "../../src/model/club";
+import { buildClub, DEFAULT_SORT, readSort, type StoredClub } from "../../src/model/club";
 import { readers, type Collection } from "../../src/model/rows";
 import type { Snapshot } from "../support/site";
 
@@ -13,7 +13,10 @@ const MOVE = fileURLToPath(new URL("../../../scripts/move/", import.meta.url));
 const folder = mkdtempSync(join(tmpdir(), "club-export-"));
 const run = (script: string, ...args: string[]) => execFileSync("uv", ["run", join(MOVE, script), ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const read = (name: string) => JSON.parse(readFileSync(join(folder, name), "utf8"));
-const exportTo = (out: string) => run("export.py", "--db", join(folder, "climbing.duckdb"), "--members", join(folder, "members.json"), "--out", join(folder, out));
+/** Writes into a copy of the old database what only years of use bring. */
+const change = (db: string, statements: [sql: string, value?: string][]) =>
+  execFileSync("uv", ["run", "python", "-c", "import duckdb, json, sys\ncon = duckdb.connect(sys.argv[1])\nfor sql, *values in json.loads(sys.argv[2]): con.execute(sql, values)\ncon.close()", join(folder, db), JSON.stringify(statements)], { cwd: MOVE });
+const exportTo = (out: string, db = "climbing.duckdb") => run("export.py", "--db", join(folder, db), "--members", join(folder, "members.json"), "--out", join(folder, out));
 
 type PictureEntry = { file: string; contentType: string; width: number; height: number; collection: string; id: string; field: string };
 let snapshot: Snapshot;
@@ -86,12 +89,42 @@ describe("the export", () => {
   });
 
   it("keeps a preference under the key of its member", () => {
-    expect(snapshot.kv).toMatchObject([{ scope: "p:local-use", key: "crew_sort", value: { sortKey: expect.any(String), sortDir: expect.any(String) } }]);
+    expect(snapshot.kv).toMatchObject([{ scope: "p:local-use", key: "crew_sort", value: { sortKey: "name", sortDir: "asc" } }]);
+    expect(readSort(snapshot.kv[0]!.value)).not.toEqual(DEFAULT_SORT);
   });
 
   it("gives the same ids again, so a second import changes nothing", () => {
     exportTo("again");
     expect(read("again/snapshot.json")).toEqual(snapshot);
+  });
+
+  it("keeps an odd value, or names what the app would not show", () => {
+    copyFileSync(join(folder, "climbing.duckdb"), join(folder, "odd.duckdb"));
+    const markers = (...points: object[]) => JSON.stringify(points.map((point) => ({ emoji: "🧗", label: "Wall", ...point })));
+    change("odd.duckdb", [
+      ["UPDATE albums SET url = url || '?share=1' WHERE title = 'Sea breeze'"],
+      ["UPDATE locations SET custom_markers = ? WHERE name = 'Sunset Ridge'", markers({ lat: "32.5", lng: "35.25" }, { lat: "north", lng: 35 }, { lat: 32, lng: 35 })],
+      ["UPDATE locations SET custom_markers = ? WHERE name = 'Moonstone'", markers({ lat: null, lng: null })],
+      ["INSERT INTO locations (name) VALUES ('Cove, north side')"],
+      ["INSERT INTO user_preferences VALUES ('google-1002', 'theme', '\"dark\"'), ('google-1001', 'crew_sort', '{\"sortKey\": \"new\", \"sortDir\": 1}')"],
+    ]);
+    exportTo("odd", "odd.duckdb");
+    const { rows, kv } = read("odd/snapshot.json") as Snapshot;
+    const place = (name: string) => readers.locations(rows.find((row) => row.collection === "locations" && (row.data as { name: string }).name === name)!.data)!;
+    expect(place("Sunset Ridge").markers).toMatchObject([{ lat: 32.5, lng: 35.25 }, { lat: 32, lng: 35 }]);
+    expect(place("Moonstone").markers).toMatchObject([{ label: "Parking", lat: 32.861 }]);
+    expect(kv.map(({ value }) => value)).toEqual([{ sortKey: "new", sortDir: "desc" }, { sortKey: "name", sortDir: "asc" }]);
+    expect(read("odd/report.json")["to check"]).toMatchObject({
+      "rows that the app does not show": ["albums: Sea breeze"],
+      "parts that the app does not show": ["locations: Moonstone: markers[0]", "locations: Sunset Ridge: markers[1]"],
+      "names with a comma": ["location: Cove, north side"],
+      "preferences that the app does not have": ["google-1002: theme"],
+    });
+  });
+
+  it("names nothing when the app shows everything", () => {
+    const names = Object.keys(read("move/report.json")["to check"]);
+    expect(names.filter((name) => name.includes("does not"))).toEqual([]);
   });
 
   it("prints numbers, and no name or address", () => {

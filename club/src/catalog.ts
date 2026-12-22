@@ -1,7 +1,7 @@
 /** The names of skills, achievements and attributes. An administrator changes them for the whole club. */
+import { add, change, remove } from "./club-data";
 import type { Club } from "./model/club";
 import type { CatalogKind } from "./model/rows";
-import { add, change, remove } from "./site";
 
 export const addToCatalog = (kind: CatalogKind, name: string) => add("catalog", { kind, name });
 

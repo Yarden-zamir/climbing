@@ -4,6 +4,7 @@ import type { CatalogKind } from "../../model/rows";
 import { addToCatalog, removeFromCatalog } from "../../catalog";
 import { ask } from "../../ui/dialog";
 import { useWork } from "../../ui/form";
+import { Problem } from "../../ui/problem";
 import { toast } from "../../ui/toast";
 
 const KINDS: { kind: CatalogKind; title: string }[] = [
@@ -43,7 +44,7 @@ function CatalogSection({ club, kind, title }: { club: Club; kind: CatalogKind; 
         <input aria-label={`New name in ${title}`} placeholder="New name" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
         <button className="button primary" disabled={busy || !name.trim()}>Add</button>
       </form>
-      {problem && <p className="problem" role="alert">{problem}</p>}
+      <Problem error={problem} />
       <ul className="entries">
         {entries.map((entry) => (
           <li key={entry.name}>

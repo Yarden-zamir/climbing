@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ALL_TOPICS, readTopics, subscribe, topicNames, TOPICS, unsubscribe, whyNoNotifications, type Topics } from "../notifications";
 import { Dialog } from "../ui/dialog";
 import { useWork } from "../ui/form";
+import { Problem } from "../ui/problem";
 
 /** The notifications of this browser. Another device has its own settings. */
 export function NotificationSettings({ onClose }: { onClose: () => void }) {
@@ -32,7 +33,7 @@ export function NotificationSettings({ onClose }: { onClose: () => void }) {
           ))}
         </>
       )}
-      {problem && <p className="problem" role="alert">{problem}</p>}
+      <Problem error={problem} />
     </Dialog>
   );
 }

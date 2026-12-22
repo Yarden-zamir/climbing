@@ -5,8 +5,9 @@
  * client reads again when the window gets the focus.
  */
 import { createHooks } from "kitshn/react";
-import { createSite, loadSdk, type Me, type Upload } from "kitshn/site";
-import { readers, type Collection, type JoinRequest, type Kept, type Picture, type Rows } from "./model/rows";
+import { createSite, loadSdk, type Me, type Row, type Upload } from "kitshn/site";
+import { reach } from "./errors";
+import { readers, type Collection, type JoinRequest, type Kept, type Rows } from "./model/rows";
 import type { DeviceAction, DeviceAnswer } from "./notifications";
 
 export type { Me };
@@ -30,52 +31,59 @@ type Contract = {
 const site = createSite<Contract>({ live: false });
 export const { useMe, useRelease } = createHooks(site);
 export const { login, logout, watch } = site;
+/** The sign-in for another tab, for somebody whose session ends while they type. */
+export const SIGN_IN_PAGE = "/_kitshn/login?next=%2Fcrew";
 
 // ── Rows ────────────────────────────────────────────────────────────────────
 
-/** Every row of a collection. A row that no page could show is left out. */
-export async function readAll<C extends Collection>(name: C): Promise<Kept<Rows[C]>[]> {
+/** The row as the pages use it, or null for one that no page could show. */
+function kept<C extends Collection>(name: C, { id, data, createdBy, createdAt, revision = "" }: Row<unknown>): Kept<Rows[C]> | null {
+  const read = readers[name](data);
+  return read && { ...read, id, createdBy, createdAt, revision };
+}
+
+/** Every row of a collection. */
+export async function readRows<C extends Collection>(name: C): Promise<Kept<Rows[C]>[]> {
   const rows: Kept<Rows[C]>[] = [];
   let cursor: string | null = null;
   do {
-    const page = await site.collection(name).list({ limit: 200, cursor });
-    for (const { id, data, createdBy, createdAt, revision = "" } of page.rows) {
-      const read = readers[name](data);
-      if (read) rows.push({ ...read, id, createdBy, createdAt, revision });
-    }
+    const page = await reach(() => site.collection(name).list({ limit: 200, cursor }));
+    rows.push(...page.rows.map((row) => kept(name, row)).filter((row) => row !== null));
     cursor = page.cursor;
   } while (cursor);
   return rows;
 }
 
-export const add = <C extends Collection>(name: C, data: Rows[C]) =>
-  site.collection(name).add(data as Contract["collections"][C]);
+// The pages write through club-data.ts, which keeps the rows in memory up to date.
 
-/** Changes the given fields, unless somebody changed the row since this page read it (status 409). */
-export const change = <C extends Collection>(name: C, row: { id: string; revision: string }, fields: Partial<Rows[C]>) =>
-  site.collection(name).patch(row.id, fields as Parameters<ReturnType<typeof site.collection<C>>["patch"]>[1], {
-    ifRevision: row.revision,
-  });
+export const addRow = async <C extends Collection>(name: C, data: Rows[C]) =>
+  kept(name, await reach(() => site.collection(name).add(data as Contract["collections"][C])))!;
 
-export const remove = (name: Collection, row: { id: string; revision: string }) =>
-  site.collection(name).delete(row.id, { ifRevision: row.revision });
+/** Changes the given fields, unless the row has another revision by now (status 409). */
+export const changeRow = async <C extends Collection>(name: C, { id, revision }: { id: string; revision: string }, fields: Partial<Rows[C]>) =>
+  kept(name, await reach(() =>
+    site.collection(name).patch(id, fields as Parameters<ReturnType<typeof site.collection<C>>["patch"]>[1], { ifRevision: revision }),
+  ))!;
+
+export const removeRow = (name: Collection, { id, revision }: { id: string; revision: string }) =>
+  reach(() => site.collection(name).delete(id, { ifRevision: revision }));
 
 // ── Join requests ───────────────────────────────────────────────────────────
 
-export const askToJoin = (email: string) => site.collection("requests").add({ email });
-export const joinRequests = () => site.collection("requests").list({ limit: 50, includeTotal: true });
-export const removeJoinRequest = (id: string) => site.collection("requests").delete(id);
+export const askToJoin = (email: string) => reach(() => site.collection("requests").add({ email }));
+export const joinRequests = () => reach(() => site.collection("requests").list({ limit: 50, includeTotal: true }));
+export const removeJoinRequest = (id: string) => reach(() => site.collection("requests").delete(id));
 
 // ── Preferences of a member ─────────────────────────────────────────────────
 
 /** What the member saved, or null before the first time. */
 export const readPreference = (key: Contract["keys"]): Promise<unknown> =>
-  site.kv(key, "me").get().then(
+  reach(() => site.kv(key, "me").get()).then(
     ({ value }) => value,
     (error) => (error.status === 404 ? null : Promise.reject(error)),
   );
-export const savePreference = (key: Contract["keys"], value: Record<string, string>) => site.kv(key, "me").set(value);
-export const clearPreferences = () => site.kv("crew_sort", "me").delete();
+export const savePreference = (key: Contract["keys"], value: Record<string, string>) => reach(() => site.kv(key, "me").set(value));
+export const clearPreferences = () => reach(() => site.kv("crew_sort", "me").delete());
 
 // ── Pictures ────────────────────────────────────────────────────────────────
 
@@ -83,17 +91,16 @@ export const clearPreferences = () => site.kv("crew_sort", "me").delete();
 type Files = { upload(file: Blob, options: { filename: string }): Promise<Upload>; deleteUpload(id: string): Promise<null> };
 const files = async () => (await loadSdk()) as unknown as Files;
 
-export async function upload(file: Blob, filename: string): Promise<Pick<Picture, "upload" | "url">> {
-  const { id, url } = await (await files()).upload(file, { filename });
-  return { upload: id, url };
-}
-export const deleteUpload = async (id: string) => (await files()).deleteUpload(id);
+/** Stores a file and gives its id. */
+export const upload = async (file: Blob, filename: string): Promise<string> =>
+  (await reach(async () => (await files()).upload(file, { filename }))).id;
+export const deleteUpload = (id: string) => reach(async () => (await files()).deleteUpload(id));
 
 // ── The Worker ──────────────────────────────────────────────────────────────
 
 /** Asks the Worker and waits. It answers `{ ok: false, error }` with a reason that a person can read. */
 async function askWorker<T>(hook: "meta" | "push", payload: Contract["hooks"][typeof hook]): Promise<T> {
-  const answer = await site.hook(hook, payload);
+  const answer = await reach(() => site.hook(hook, payload));
   if (!("body" in answer)) throw new Error("The club service gave no answer.");
   const body = answer.truncated ? null : (JSON.parse(answer.body) as { ok: boolean; error?: string });
   if (!body?.ok) throw new Error(body?.error ?? "The answer of the club service was too long.");
@@ -107,5 +114,5 @@ export const askDevice = <A extends DeviceAction>(action: A) => askWorker<Device
 export function tellMembers(news: News) {
   site.hook("notify", news).catch((error: unknown) => console.warn("No notification went out.", error));
 }
-export const announce = (title: string, body: string) => site.hook("broadcast", { title, body });
+export const announce = (title: string, body: string) => reach(() => site.hook("broadcast", { title, body }));
 

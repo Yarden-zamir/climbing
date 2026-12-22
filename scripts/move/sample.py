@@ -118,7 +118,7 @@ def write_sample(path: Path, now: datetime) -> None:
         for account, (email, name, role) in ACCOUNTS.items():
             store.upsert_user(account, email, name, "")
             store.set_user_role(account, role)
-        store.set_user_preference(MEMBER, "crew_sort", {"sortKey": "level", "sortDir": "desc"})
+        store.set_user_preference(MEMBER, "crew_sort", {"sortKey": "name", "sortDir": 1})
         for i, (name, (home, skills, achievements, tags, days)) in enumerate(PEOPLE.items()):
             store.add_climber(name, home, skills, tags, achievements)
             store.store_image("climber", f"{name}/face", portrait(i))

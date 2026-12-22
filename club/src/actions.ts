@@ -2,10 +2,12 @@
  * Every change of the club that needs more than one write, in the order that leaves no half: a picture first and the row
  * that shows it second, the row first and its old picture second. The rules of the recipe decide about each write.
  */
+import { add, change, latestClimber, remove } from "./club-data";
+import { statusOf } from "./errors";
 import type { ClubAlbum, ClubClimber, ClubLocation } from "./model/club";
 import type { Album, Climber, Kept, Learned, Location, Meme } from "./model/rows";
 import { discard, withPicture, type ReadyPicture } from "./pictures";
-import { add, change, remove, tellMembers } from "./site";
+import { tellMembers } from "./site";
 
 type ClimberFields = Pick<Climber, "name" | "homes" | "skills">;
 
@@ -45,16 +47,22 @@ export async function addAlbum(album: Album, crew: ClubClimber[]): Promise<strin
   return id;
 }
 
-/** Writes it to the climbers, after the album is saved. */
+/** Adds it to the climbers, after the album is saved. It only adds, so it can go on top of a change of somebody else. */
 export async function noteLearned(album: string, crew: ClubClimber[], learned: LearnedOnAlbum) {
-  const tag = (names: string[]): Learned[] => names.map((name) => ({ name, album }));
+  const withNew = (has: Learned[], names: string[]) => [
+    ...has,
+    ...names.filter((name) => !has.some((item) => item.name === name)).map((name) => ({ name, album })),
+  ];
+  const note = (climber: ClubClimber, { skills, achievements }: LearnedOnAlbum[string]) =>
+    change("crew", climber, { skills: withNew(climber.skills, skills), achievements: withNew(climber.achievements, achievements) });
   await Promise.all(
     crew.map(async (climber) => {
-      const { skills = [], achievements = [] } = learned[climber.id] ?? {};
-      if (skills.length + achievements.length === 0) return;
-      await change("crew", climber, {
-        skills: [...climber.skills, ...tag(skills)],
-        achievements: [...climber.achievements, ...tag(achievements)],
+      const items = learned[climber.id];
+      if (!items || items.skills.length + items.achievements.length === 0) return;
+      await note(climber, items).catch((error: unknown) => {
+        const latest = statusOf(error) === 409 && latestClimber(climber.id);
+        if (!latest) throw error;
+        return note(latest, items);
       });
     }),
   );

@@ -8,13 +8,17 @@ Things of an account without a Member belong to nobody afterwards: only administ
 The folder `move` gets three things. All of it is private data of the club, so it stays out of the repository.
   snapshot.json   the rows and the preferences, for `site.import`
   pictures.json   every picture with the row that shows it, for upload-pictures.mjs, and pictures/ with the files
-  report.json     counts for each kind of thing, and what needs a look
+  report.json     counts for each kind of thing, and what needs a look: everything that the new app would not show is in it
+
+It needs Node 24 or later, to read the rows with the code of the new app (check-rows.ts).
 """
 
 import argparse
 import hashlib
 import io
 import json
+import math
+import subprocess
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
@@ -28,6 +32,8 @@ EXTENSIONS = {"WEBP": "webp", "PNG": "png", "JPEG": "jpg", "GIF": "gif"}
 CONTENT_TYPES = {"webp": "image/webp", "png": "image/png", "jpg": "image/jpeg", "gif": "image/gif"}
 UPLOAD_LIMIT = 10_000_000  # club/site.recipe.ts
 IMPORT_LIMIT = 16 * 1024 * 1024  # site.import
+GPS = 0x8825  # the part of the EXIF data with the place of a photo
+CHECK = Path(__file__).with_name("check-rows.ts")
 
 
 def row_id(kind: str, key: str) -> str:
@@ -37,6 +43,21 @@ def row_id(kind: str, key: str) -> str:
 
 def parsed(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
+
+
+def crew_sort(value: dict) -> dict:
+    """The old app wrote 1 for up and -1 for down, and showed new climbers first whatever the direction said."""
+    key = value.get("sortKey") or "new"
+    return {"sortKey": key, "sortDir": "asc" if value.get("sortDir") == 1 and key != "new" else "desc"}
+
+
+def coordinate(value: Any) -> Any:
+    """The number, also when it was stored as text. What is no number stays as it is, and the report names it."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return value
+    return number if math.isfinite(number) else str(value)
 
 
 class Export:
@@ -53,6 +74,7 @@ class Export:
         self.report: dict[str, Any] = {
             "several owners": [], "no owner": [], "first owner without a Member": [], "accounts without a Member": [],
             "pictures without a row": [], "rows without a picture": [], "names without a row": [],
+            "names with a comma": [], "preferences that the app does not have": [], "pictures that say where they were taken": [],
         }
         # The order in which the owners were stored. The table has no column for it.
         self.owners: dict[tuple[str, str], list[str]] = defaultdict(list)
@@ -88,11 +110,18 @@ class Export:
         self.rows.append({"collection": collection, "id": id, "data": data, "version": 1, "createdBy": created_by,
                           "createdAt": created, "updatedAt": max(created, updated)})
 
+    def check_name(self, kind: str, name: str) -> None:
+        """Shared links separate names with commas, so such a link does not find it. The app asks for another name."""
+        if "," in name:
+            self.report["names with a comma"].append(f"{kind}: {name}")
+
     def picture(self, data: bytes, collection: str, id: str, field: str) -> None:
         name = hashlib.sha256(data).hexdigest()[:24]
         with Image.open(io.BytesIO(data)) as image:
             extension = EXTENSIONS[image.format]
             width, height = ImageOps.exif_transpose(image).size
+            if image.getexif().get_ifd(GPS):
+                self.report["pictures that say where they were taken"].append(f"{collection}: {id}")
         if len(data) > UPLOAD_LIMIT:
             raise SystemExit(f"A picture of {collection}/{id} has {len(data)} bytes. The site takes {UPLOAD_LIMIT}.")
         file = f"pictures/{name}.{extension}"
@@ -122,6 +151,7 @@ class Export:
         faces = {name.removesuffix("/face"): data for name, data in self.images("climber").items()}
         for row in self.query("SELECT * FROM climbers ORDER BY name"):
             name, id = row["name"], row_id("climber", row["name"])
+            self.check_name("crew_member", name)
             self.add("crew", id, {
                 "name": name, "homes": [home for home in parsed(row["home_locations"]) or [] if home],
                 "skills": skills[name], "achievements": achievements[name], "tags": tags[name], "face": None,
@@ -159,10 +189,12 @@ class Export:
         for row in self.query("SELECT * FROM locations ORDER BY name"):
             # The first marker is where the place is. The old app marked that one as `primary`.
             markers = sorted(parsed(row["custom_markers"]) or [], key=lambda marker: not marker.get("primary"))
-            markers = [{"emoji": marker.get("emoji") or "📍", "label": marker.get("label") or "", "lat": marker["lat"],
-                        "lng": marker["lng"]} for marker in markers if marker.get("lat") is not None]
-            if not markers and row["latitude"] is not None and row["longitude"] is not None:
-                markers = [{"emoji": "🅿️", "label": "Parking", "lat": row["latitude"], "lng": row["longitude"]}]
+            markers = [{"emoji": marker.get("emoji") or "📍", "label": marker.get("label") or "",
+                        "lat": coordinate(marker.get("lat")), "lng": coordinate(marker.get("lng"))} for marker in markers]
+            self.check_name("location", row["name"])
+            on_map = any(isinstance(marker["lat"], float) and isinstance(marker["lng"], float) for marker in markers)
+            if not on_map and row["latitude"] is not None and row["longitude"] is not None:
+                markers = [*markers, {"emoji": "🅿️", "label": "Parking", "lat": row["latitude"], "lng": row["longitude"]}]
             self.add("locations", row_id("location", row["name"]), {
                 "name": row["name"], "description": row["description"], "approach": row["approach"], "markers": markers,
                 "attributes": attributes[row["name"]],
@@ -188,11 +220,13 @@ class Export:
 
     def preferences(self) -> None:
         """The new app has one preference: the order of the crew."""
-        for row in self.query("SELECT user_id, value FROM user_preferences WHERE key = 'crew_sort' ORDER BY user_id"):
+        for row in self.query("SELECT user_id, key, value FROM user_preferences ORDER BY user_id, key"):
             member = self.members.get(row["user_id"])
-            if member:
-                self.kv.append({"scope": f"p:{member}", "key": "crew_sort", "value": parsed(row["value"]), "version": 1,
-                                "updatedAt": self.copied_at, "updatedBy": member})
+            if row["key"] != "crew_sort":
+                self.report["preferences that the app does not have"].append(f"{row['user_id']}: {row['key']}")
+            elif member:
+                self.kv.append({"scope": f"p:{member}", "key": "crew_sort", "value": crew_sort(parsed(row["value"])),
+                                "version": 1, "updatedAt": self.copied_at, "updatedBy": member})
 
     def run(self) -> dict:
         for part in (self.crew, self.albums, self.locations, self.memes, self.catalog, self.preferences):
@@ -223,6 +257,8 @@ def export(db: Path, members: dict[str, str], out: Path, timezone: ZoneInfo) -> 
     for file, data in club.files.items():
         (out / file).write_bytes(data)
     (out / "snapshot.json").write_text(snapshot)
+    checked = subprocess.run(["node", str(CHECK), str(out / "snapshot.json")], stdout=subprocess.PIPE, text=True, check=True)
+    report["to check"] |= {what: things for what, things in json.loads(checked.stdout).items() if things}
     (out / "pictures.json").write_text(json.dumps(club.pictures, indent=1))
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
     return report

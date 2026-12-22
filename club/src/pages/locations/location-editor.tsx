@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { change } from "../../site";
+import { change } from "../../club-data";
 import { nameProblem, type Club, type ClubLocation } from "../../model/club";
 import { groupKey, type Point } from "../../model/places";
 import type { Attribute, Marker } from "../../model/rows";
 import { navigate, withParams } from "../../router";
 import { useWork } from "../../ui/form";
+import { Problem } from "../../ui/problem";
 import { toast } from "../../ui/toast";
 import { AttributeEditor } from "./attribute-editor";
 import { PARKING, useGuessedPoint } from "./location-card";
 import { MarkerEditor, type NewMarker } from "./marker-editor";
 import { PlaceMap } from "./place-map";
 
-type LocationEditorProps = { club: Club; place: ClubLocation; onClose: () => void };
+type LocationEditorProps = {
+  club: Club;
+  /** The place as it was when somebody opened the editor. */
+  place: ClubLocation;
+  onClose: () => void;
+};
 /** The card of a place while somebody changes it. Nothing is saved before 💾. */
 export function LocationEditor({ club, place, onClose }: LocationEditorProps) {
   const [name, setName] = useState(place.name);
@@ -25,7 +31,9 @@ export function LocationEditor({ club, place, onClose }: LocationEditorProps) {
   const { busy, problem, run } = useWork();
 
   const card = useRef<HTMLElement>(null);
-  useEffect(() => card.current!.scrollIntoView({ block: "start" }), []); // The taller editor would push its own top away.
+  useEffect(() => {
+    card.current!.scrollIntoView({ block: "start" }); // The taller editor would push its own top away.
+  }, []);
 
   const guess = useGuessedPoint(place);
   const markers = edited.length === 0 && place.markers.length === 0 && guess ? [{ ...PARKING, ...guess }] : edited;
@@ -59,7 +67,7 @@ export function LocationEditor({ club, place, onClose }: LocationEditorProps) {
           <button className="button small" disabled={busy} onClick={onClose}>Cancel</button>
         </div>
       </header>
-      {problem && <p className="problem" role="alert">{problem}</p>}
+      <Problem error={problem} />
       <div className="location-body">
         <div className="map-column">
           <PlaceMap

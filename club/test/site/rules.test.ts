@@ -101,8 +101,8 @@ describe.each(IDENTITIES)("%s", (identity) => {
     const response = await ask("POST", "uploads", new Uint8Array(png), { "content-type": "image/png", "x-kitshn-filename": "face.png" });
     expect(response.ok).toBe(mayAdd(visitor));
     if (!response.ok) return;
-    const { id, url } = (await response.json()) as { id: string; url: string };
-    const row = (await (await ask("POST", "data/memes", { pictures: [{ upload: id, url }] })).json()) as { id: string };
+    const { id } = (await response.json()) as { id: string };
+    const row = (await (await ask("POST", "data/memes", { pictures: [{ upload: id }] })).json()) as { id: string };
     expect((await ask("DELETE", `uploads/${id}`)).status).toBe(409);
     expect(await allowed("DELETE", `data/memes/${row.id}`)).toBe(true);
     expect(await allowed("DELETE", `uploads/${id}`)).toBe(true);

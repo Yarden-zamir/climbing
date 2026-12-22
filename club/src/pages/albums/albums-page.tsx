@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAddForm } from "../../account/add-form";
 import { useMemberAction } from "../../account/sign-in";
 import { mayChange } from "../../model/access";
 import { filterAlbums, type AlbumFilter, type Club, type ClubAlbum } from "../../model/club";
@@ -28,7 +29,7 @@ export function AlbumsPage({ club }: { club: Club }) {
 
   const spotlight = search.get("album");
   useSpotlight(spotlight);
-  const adding = search.get("action") === "add";
+  const adding = useAddForm();
   return (
     <>
       {editing && <p className="edit-note" role="status">✏️ Click on an album to edit its crew members</p>}
@@ -47,20 +48,13 @@ export function AlbumsPage({ club }: { club: Club }) {
 
       <Fabs>
         <Fab tone="find" icon="🔍" label="Filter albums" active={filtering} onClick={() => setFiltering(!filtering)} />
-        <Fab
-          tone="add"
-          icon="➕"
-          label="Add an album"
-          onClick={memberAction(() => navigate(withParams({ action: "add" })), "/albums?action=add")}
-        />
+        <Fab tone="add" icon="➕" label="Add an album" onClick={adding.start} />
         <Fab tone="edit" icon="✏️" label="Edit albums" active={editing} onClick={memberAction(() => setEditing(!editing))} />
       </Fabs>
       {filtering && (
         <FilterPanel club={club} filter={filter} shown={shown.length} onChange={setFilter} onClose={() => setFiltering(false)} />
       )}
-      {adding && visitor.canUse && (
-        <AlbumForm club={club} onClose={() => navigate(withParams({ action: null }), { replace: true })} />
-      )}
+      {adding.open && <AlbumForm club={club} onClose={adding.close} />}
       {edited && <AlbumForm key={edited.id} club={club} album={edited} onClose={() => setEdited(null)} />}
     </>
   );

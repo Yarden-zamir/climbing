@@ -1,16 +1,16 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { explain } from "../errors";
+import { Problem } from "./problem";
 
 /** One piece of work that a person started: whether it still runs, and why it failed. */
 export function useWork() {
-  const [state, setState] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null });
+  const [state, setState] = useState<{ busy: boolean; problem: unknown }>({ busy: false, problem: null });
   const run = async (work: () => Promise<unknown>) => {
     setState({ busy: true, problem: null });
     try {
       await work();
       setState({ busy: false, problem: null });
     } catch (error) {
-      setState({ busy: false, problem: explain(error) });
+      setState({ busy: false, problem: error });
     }
   };
   return { ...state, run };
@@ -35,7 +35,7 @@ export function Form({ submit, missing, onSubmit, onDelete, children }: FormProp
       }}
     >
       {children}
-      {problem && <p className="problem" role="alert">{problem}</p>}
+      <Problem error={problem} />
       <div className="actions">
         {onDelete && (
           <button type="button" className="button danger" disabled={busy} onClick={() => run(onDelete)}>🗑️ Delete</button>

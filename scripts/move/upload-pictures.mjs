@@ -6,8 +6,11 @@
  *
  * A window opens. Sign in there. The script waits, uploads each picture and writes it into its row. It skips what is there
  * already, so a second run continues after a problem. The browser keeps its session in <export folder>/browser.
+ *
+ * Another import empties the pictures of the rows. <export folder>/uploads.txt has the id of every file that this script
+ * uploaded, so the next run first deletes those that no row shows any more.
  */
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { argv } from "node:process";
@@ -25,6 +28,11 @@ export async function uploadPictures(site, folder, { headless = false, log = con
     const page = browser.pages()[0] ?? (await browser.newPage());
     await page.goto(new URL("/privacy", site).href);
     await signIn(page, site, log);
+    const noted = join(folder, "uploads.txt");
+    const earlier = (await readFile(noted, "utf8").catch(() => "")).split("\n").filter(Boolean);
+    const deleted = await page.evaluate(deleteUnused, earlier);
+    if (deleted > 0) log(`${deleted} pictures of an earlier run deleted, because no row shows them.`);
+    await page.exposeFunction("noteUpload", (id) => appendFile(noted, `${id}\n`));
     const result = { uploaded: 0, skipped: 0, missing: 0 };
     for (const [row, all] of byRow) {
       const files = await Promise.all(all.map(async (each) => ({ ...each, base64: await readFile(join(folder, each.file), "base64") })));
@@ -56,6 +64,21 @@ async function signIn(page, site, log) {
   }
 }
 
+/** Runs in the page. The site refuses to delete a file that a row shows (409), and does not know a deleted one (404). */
+async function deleteUnused(ids) {
+  const { default: kitshn } = await import("/_kitshn/sdk.js");
+  let deleted = 0;
+  for (const id of ids) {
+    try {
+      await kitshn.deleteUpload(id);
+      deleted += 1;
+    } catch (error) {
+      if (error.status !== 409 && error.status !== 404) throw error;
+    }
+  }
+  return deleted;
+}
+
 /** Runs in the page. All pictures of one row go in with one change, so a row never shows only some of them. */
 async function putIntoRow(files) {
   const { default: kitshn } = await import("/_kitshn/sdk.js");
@@ -72,7 +95,8 @@ async function putIntoRow(files) {
   for (const { base64, contentType, file, width, height } of files) {
     const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
     const upload = await kitshn.upload(new Blob([bytes], { type: contentType }), { filename: file.split("/").at(-1) });
-    pictures.push({ upload: upload.id, url: upload.url, width, height });
+    await window.noteUpload(upload.id);
+    pictures.push({ upload: upload.id, width, height });
   }
   await rows.patch(id, { [field]: field === "pictures" ? pictures : pictures[0] }, { ifRevision: row.revision });
   return "uploaded";

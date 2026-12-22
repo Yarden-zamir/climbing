@@ -42,18 +42,20 @@ npm run build && npm test      # everything: the rules, the export, the service 
 | [site.recipe.ts](site.recipe.ts) | The collections, the uploads, the hooks and **who may do what** |
 | [src/site.ts](src/site.ts) | The only module that talks to kitshn (`/_kitshn/`) |
 | [src/model/](src/model) | Pure functions: the stored rows, the joined club, levels, dates, places |
-| [src/club-data.ts](src/club-data.ts) | The rows in memory and the copy for a start without a connection |
+| [src/club-data.ts](src/club-data.ts) | The rows in memory, every change to them, and the copy for a start without a connection |
 | [src/actions.ts](src/actions.ts) | Changes that need more than one write |
 | [src/pages/](src/pages) | One folder for each page |
-| [src/ui/](src/ui) | Dialogs, forms, pictures and messages that the pages share |
+| [src/ui/](src/ui) | Dialogs, forms, pictures and messages that the pages share. [problem.tsx](src/ui/problem.tsx) shows every error |
 | [src/errors.ts](src/errors.ts), [src/pictures.ts](src/pictures.ts), [src/model/dates.ts](src/model/dates.ts) | The one place for errors, pictures and dates |
 | [sw/](sw) | The service worker: start without a connection, and notifications |
 
-Three rules keep it simple:
+Five rules keep it simple:
 
 1. **The recipe decides about permission.** [access.ts](src/model/access.ts) repeats the rules only to hide a button that kitshn would refuse. A test compares both.
 2. **A stored row can hold anything.** A member can write to the site without this app. [rows.ts](src/model/rows.ts) reads every row and drops what has the wrong type.
 3. **Things point at each other by id.** A new name is one write. A deleted climber or place disappears from every album by itself.
+4. **Nobody overwrites a change that they did not see.** A form keeps the row that it opened with, and saves with the revision of that row. After a refusal, [club-data.ts](src/club-data.ts) reads the rows again.
+5. **An open form stays until the person closes it**, also when the session ends or a part of the app does not load.
 
 ## Members
 
@@ -70,7 +72,7 @@ To end a membership, remove the grant in kitshn. Their things stay, and administ
 ## What to know
 
 - **Everything is public.** Members have to know that before they upload. The [privacy page](src/pages/privacy.tsx) says so.
-- **Old phones.** The service worker lives at `/sw.js`, like the one of the old server. A phone with the old app gets the new one on its next visit. [legacy.ts](src/legacy.ts) removes the old login.
+- **Old phones.** The service worker lives at `/sw.js`, like the one of the old server. A phone with the old app gets the new one on its next visit. The worker keeps the files of one release before, so an open tab still works after a release. [legacy.ts](src/legacy.ts) removes the old login.
 - **Notifications** carry only a random number. The service worker asks the site for the text, and the site gives it only to a member.
-- **The daily picture of the knowledge page** comes from `static/`, where a [workflow](../.github/workflows/knowledge-snapshot.yml) updates it. The build copies it.
+- **The daily picture of the knowledge page** comes from `static/`, where a [workflow](../.github/workflows/knowledge-snapshot.yml) updates it. The build takes it from there.
 - **Unused uploads.** The one who uploaded a file or an administrator can delete it. A picture from the move belongs to the administrator who uploaded it. When its owner deletes the meme, the file stays until an administrator removes it.

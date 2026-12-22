@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import FULL from "../../../static/knowledge-full.webp?url";
+import PREVIEW from "../../../static/knowledge-preview.webp?url";
 import { fit, move, zoom, type View } from "../model/viewport";
+
+// A daily job of the repository draws both pictures (scripts/snapshot_knowledge.py).
 
 /** The diagram in units of its own, because the preview and the lossless picture have different numbers of pixels. */
 const WIDTH = 2000;
-const PREVIEW = "/static/knowledge-preview.webp";
-const FULL = "/static/knowledge-full.webp";
 const LIVE = "https://link.excalidraw.com/readonly/AtAowLIPvMThzN3XHsEf";
 const DOUBLE_TAP_MS = 350;
 const KEY_STEP = 60;

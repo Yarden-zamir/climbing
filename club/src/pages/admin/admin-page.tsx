@@ -20,10 +20,13 @@ type Section = keyof typeof SECTIONS;
 /** What only administrators do. They change climbers, albums, places and memes on the pages of those. */
 export function AdminPage({ club }: { club: Club }) {
   const visitor = useVisitor();
-  const { loading } = useMe();
+  const { data: me, loading } = useMe();
   const [section, setSection] = useState<Section>("Dashboard");
-  if (loading) return null;
-  if (!mayAdminister(visitor))
+  // Once open, the page stays: the visitor is checked again on every return to the window, and somebody may be typing.
+  const [open, setOpen] = useState(mayAdminister(visitor));
+  if (!open && mayAdminister(visitor)) setOpen(true);
+  if (!open && loading && !me) return null;
+  if (!open)
     return (
       <section className="message">
         <h1>For administrators</h1>

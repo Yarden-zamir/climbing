@@ -7,7 +7,9 @@ import { navigate, useRoute, withParams } from "../../router";
 import { Fab, Fabs, Panel } from "../../ui/overlay";
 import { toast } from "../../ui/toast";
 import { useVisitor } from "../../visitor";
+import { DeleteDialog } from "./delete-dialog";
 import { LocationCard } from "./location-card";
+import { LocationEditor } from "./location-editor";
 import { OverviewMap, type Area } from "./overview-map";
 import { UnknownPlace } from "./unknown-place";
 
@@ -19,6 +21,9 @@ export function LocationsPage({ club }: { club: Club }) {
   const visitor = useVisitor();
   const [searching, setSearching] = useState(false);
   const [area, setArea] = useState<Area | null>(null);
+  // As they were when somebody opened the form. The page keeps the forms, so none goes away with its card.
+  const [edited, setEdited] = useState<ClubLocation[]>([]);
+  const [deleting, setDeleting] = useState<ClubLocation | null>(null);
   const near = useNearMe(club.locations);
   const query = search.get("q")?.trim() ?? "";
   const highlight = search.get("highlight");
@@ -35,6 +40,7 @@ export function LocationsPage({ club }: { club: Club }) {
     return near.position ? found.sort((a, b) => (near.km.get(a.id) ?? Infinity) - (near.km.get(b.id) ?? Infinity)) : found;
   }, [club, query, area, near]);
 
+  const elsewhere = edited.filter((place) => !shown.some(({ id }) => id === place.id));
   return (
     <div className="locations">
       {club.locations.some((place) => place.markers.length > 0) && (
@@ -49,20 +55,29 @@ export function LocationsPage({ club }: { club: Club }) {
         />
       )}
       {(query || area) && <p className="locations-count" role="status">🔎 {shown.length} of {club.locations.length} locations</p>}
-      {shown.map((place) => (
-        <LocationCard
-          key={place.id}
-          club={club}
-          place={place}
-          travel={near.km.has(place.id) ? travelText(near.km.get(place.id)!, near.minutes.get(place.id)) : ""}
-          selected={highlight !== null && sameName(highlight, place.name)}
-        />
-      ))}
+      {[...elsewhere, ...shown].map((place) => {
+        const open = edited.find(({ id }) => id === place.id);
+        const close = () => setEdited((before) => before.filter((each) => each !== open));
+        return open ? (
+          <LocationEditor key={place.id} club={club} place={open} onClose={close} />
+        ) : (
+          <LocationCard
+            key={place.id}
+            place={place}
+            travel={near.km.has(place.id) ? travelText(near.km.get(place.id)!, near.minutes.get(place.id)) : ""}
+            selected={highlight !== null && sameName(highlight, place.name)}
+            onEdit={() => setEdited([...edited, place])}
+            onDelete={() => setDeleting(place)}
+          />
+        );
+      })}
+      {deleting && <DeleteDialog club={club} place={deleting} onClose={() => setDeleting(null)} />}
       {club.locations.length === 0 && !query && <p className="empty">No locations yet. Locations will appear as albums are tagged.</p>}
       {query && shown.length === 0 && !area && (
         <UnknownPlace
           key={query}
           name={query}
+          known={club.locations.map((place) => place.name)}
           mayAdd={visitor.canUse}
           onAdd={(add) => memberAction(add)}
           onAdded={() => navigate(withParams({ q: null, highlight: query }), { replace: true })}

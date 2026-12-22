@@ -1,6 +1,8 @@
 /** Reads the title, the text and the cover of every album at Google Photos again. */
+import { change } from "./club-data";
+import { isRefused } from "./errors";
 import type { ClubAlbum } from "./model/club";
-import { change, readAlbumPage } from "./site";
+import { readAlbumPage } from "./site";
 
 export type Progress = { total: number; done: number; changed: number; failed: string[] };
 
@@ -19,7 +21,7 @@ export async function refreshCovers(albums: ClubAlbum[], report: (progress: Prog
       const changed = await refreshOne(album);
       step({ done: progress.done + 1, changed: progress.changed + Number(changed) });
     } catch (error) {
-      if ((error as { status?: number }).status === 403) throw error;
+      if (isRefused(error)) throw error;
       step({ done: progress.done + 1, failed: [...progress.failed, album.title] });
     }
     await wait(PAUSE_MS);

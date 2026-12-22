@@ -5,14 +5,17 @@
  * It lives at the address of the old app's worker, so a phone with the old app gets it on the next visit. It then drops
  * the old caches and loads the open windows again, which brings up the new app without a new installation.
  */
-import { CACHES, PICTURES_CACHE, SHELL_CACHE } from "../src/caches";
+import { DATA_CACHE, OUR_PREFIX, PICTURES_CACHE, SHELL_PREFIX } from "../src/caches";
 import { openNotification, receive } from "./push";
 
 declare const self: ServiceWorkerGlobalScope;
-/** Filled in by vite.config.ts. The release makes this file differ for every version of the app. */
+/** Filled in by vite.config.ts: the files of the app, and those that load only when somebody needs them. */
 declare const __SHELL__: string[];
+declare const __ON_DEMAND__: string[];
+/** Makes this file differ for every version of the app. */
 declare const __RELEASE__: string;
 
+const SHELL_CACHE = SHELL_PREFIX + __RELEASE__;
 const SHELL_KEY = "/";
 const PICTURES_KEPT = 400;
 /** The address alone says what a stored file is. Without this, a `Vary` header of the server would hide it. */
@@ -28,37 +31,50 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (request.mode === "navigate") event.respondWith(navigation(request));
-  else if (url.origin === location.origin && url.pathname.startsWith("/assets/")) event.respondWith(asset(request));
+  if (request.mode === "navigate") {
+    if (!isSignIn(url)) event.respondWith(navigation(request));
+  } else if (url.origin === location.origin && url.pathname.startsWith("/assets/")) event.respondWith(asset(request));
   else if (isPicture(url)) event.respondWith(picture(request, event));
 });
 
+/** The pages of kitshn and Cloudflare Access for the sign-in. They are not the app, however long they take. */
+const isSignIn = ({ pathname }: URL) => pathname.startsWith("/_kitshn/") || pathname.startsWith("/cdn-cgi/");
+
 async function install() {
-  const cache = await caches.open(SHELL_CACHE);
-  const page = await fetch(SHELL_KEY, { cache: "reload" });
-  // A private site answers a signed-out browser with a redirect to its sign-in page. That page is not the app.
-  if (!page.ok || page.redirected) throw new Error(`The app did not load (${page.status}), release ${__RELEASE__}.`);
-  await cache.addAll(__SHELL__);
-  await cache.put(SHELL_KEY, page);
+  try {
+    const page = await fetch(SHELL_KEY, { cache: "reload" });
+    // A private site answers a signed-out browser with a redirect to its sign-in page. That page is not the app.
+    if (!page.ok || page.redirected) throw new Error(`The app did not load (${page.status}), release ${__RELEASE__}.`);
+    const cache = await caches.open(SHELL_CACHE);
+    // Most files stay the same from one release to the next, and their names say so.
+    await Promise.all(__SHELL__.map(async (path) => (await copyKept(cache, path)) || cache.add(path)));
+    await Promise.all(__ON_DEMAND__.map((path) => copyKept(cache, path)));
+    await cache.put(SHELL_KEY, page);
+  } catch (error) {
+    await caches.delete(SHELL_CACHE); // Half a release must not count as the one before.
+    throw error;
+  }
   await self.skipWaiting();
 }
 
-async function activate() {
-  const old = (await caches.keys()).filter((name) => !CACHES.includes(name));
-  await Promise.all(old.map((name) => caches.delete(name)));
-  await dropOldAssets();
-  await self.clients.claim();
-  // Only the old app left other caches. Its windows show its pages until they load again.
-  if (old.length === 0) return;
-  // Nothing waits for them here: they load through this worker, which answers only after it is active.
-  for (const window of await self.clients.matchAll({ type: "window" })) void window.navigate(window.url).catch(() => null);
+/** Takes over a file that this browser has already, and says whether it had it. */
+async function copyKept(cache: Cache, path: string): Promise<boolean> {
+  const kept = await caches.match(path, BY_ADDRESS);
+  if (kept) await cache.put(path, kept);
+  return Boolean(kept);
 }
 
-async function dropOldAssets() {
-  const cache = await caches.open(SHELL_CACHE);
-  const current = new Set([SHELL_KEY, ...__SHELL__]);
-  for (const request of await cache.keys())
-    if (!current.has(new URL(request.url).pathname)) await cache.delete(request);
+async function activate() {
+  const names = await caches.keys(); // The oldest first.
+  // A tab that is open still runs the release before, and may need a page of it that nobody opened yet.
+  const before = names.filter((name) => name.startsWith(SHELL_PREFIX) && name !== SHELL_CACHE).at(-1);
+  const kept = [SHELL_CACHE, before, PICTURES_CACHE, DATA_CACHE];
+  await Promise.all(names.filter((name) => !kept.includes(name)).map((name) => caches.delete(name)));
+  await self.clients.claim();
+  // Only the old app left other caches. Its windows show its pages until they load again.
+  if (names.every((name) => name.startsWith(OUR_PREFIX))) return;
+  // Nothing waits for them here: they load through this worker, which answers only after it is active.
+  for (const window of await self.clients.matchAll({ type: "window" })) void window.navigate(window.url).catch(() => null);
 }
 
 async function navigation(request: Request): Promise<Response> {
@@ -70,11 +86,12 @@ async function navigation(request: Request): Promise<Response> {
 
 /** The name of an asset holds the hash of its content, so a stored one is always right. */
 async function asset(request: Request): Promise<Response> {
-  const cache = await caches.open(SHELL_CACHE);
-  const stored = await cache.match(request, BY_ADDRESS);
+  const stored = await caches.match(request, BY_ADDRESS); // Of this release, or of the one before.
   if (stored) return stored;
   const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
+  // A site can answer with its first page for a file that is gone.
+  const isFile = response.ok && !response.headers.get("content-type")?.startsWith("text/html");
+  if (isFile) await (await caches.open(SHELL_CACHE)).put(request, response.clone());
   return response;
 }
 

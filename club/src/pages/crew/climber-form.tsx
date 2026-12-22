@@ -2,7 +2,7 @@ import { useState } from "react";
 import { addClimber, changeClimber, deleteClimber } from "../../actions";
 import { nameProblem, type Club, type ClubClimber } from "../../model/club";
 import type { Learned } from "../../model/rows";
-import type { ReadyPicture } from "../../pictures";
+import { pictureUrl, type ReadyPicture } from "../../pictures";
 import { ask, Dialog } from "../../ui/dialog";
 import { Chips, Field, Form } from "../../ui/form";
 import { FaceField } from "../../ui/picture";
@@ -51,7 +51,7 @@ export function ClimberForm({ club, climber, onClose, onSaved }: ClimberFormProp
         onDelete={climber && remove}
       >
         <Field label="Full Name" value={name} onChange={setName} problem={name ? wrong : null} maxLength={100} />
-        <FaceField face={climber?.face?.url ?? null} onChange={setFace} />
+        <FaceField face={climber?.face ? pictureUrl(climber.face) : null} onChange={setFace} />
         <div className="pair">
           <Field label="City" value={city} onChange={setCity} maxLength={100} />
           <Field label="Country" value={country} onChange={setCountry} maxLength={100} />

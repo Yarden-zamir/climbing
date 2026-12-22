@@ -42,6 +42,29 @@ export async function visit(
   return { page, calls, close: () => context.close() };
 }
 
+/** Somebody returns to the window after a minute, so the app reads the club again. Give it what this shows. */
+export const comeBack = (page: Page) =>
+  page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 61_000;
+    dispatchEvent(new Event("focus"));
+  });
+
+/** From here on the site answers as to somebody whose session ended. The result starts a new session. */
+export async function endSession(page: Page): Promise<() => Promise<void>> {
+  const routes = (url: URL) => url.pathname.startsWith("/_kitshn/") && !url.pathname.startsWith("/_kitshn/login");
+  await page.route(routes, (route) => route.fulfill({ status: 401, json: { error: { code: "sign-in", message: "Sign in." } } }));
+  await comeBack(page);
+  return () => page.unroute(routes);
+}
+
+/** Every answer about rows takes `ms`, as on a mountain. */
+export const slowDown = (page: Page, ms: number) =>
+  page.route(/\/_kitshn\/data\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await route.continue();
+  });
+
 export const launch = () => chromium.launch();
 /** Answers the question of the app with its last button: "Delete", "Send". */
 export const confirm = (page: Page) => page.getByRole("dialog").last().locator(".actions button").last().click();

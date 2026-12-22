@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { mayChange } from "../../model/access";
-import type { Club, ClubLocation } from "../../model/club";
+import type { ClubLocation } from "../../model/club";
 import { groupKey, type Point } from "../../model/places";
 import type { Attribute, Marker } from "../../model/rows";
 import { findPlace } from "../../places-lookup";
 import { Link, links, navigate, useRoute, withParams } from "../../router";
 import { useVisitor } from "../../visitor";
 import { AlbumStrip } from "./album-strip";
-import { DeleteDialog } from "./delete-dialog";
-import { LocationEditor } from "./location-editor";
 import { NavigationButtons } from "./navigation-buttons";
 import { PlaceMap } from "./place-map";
 
 export const PARKING = { emoji: "🅿️", label: "Parking" };
 
-type LocationCardProps = { club: Club; place: ClubLocation; travel: string; selected: boolean };
-export function LocationCard({ club, place, travel, selected }: LocationCardProps) {
+type LocationCardProps = {
+  place: ClubLocation;
+  travel: string;
+  selected: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+};
+export function LocationCard({ place, travel, selected, onEdit, onDelete }: LocationCardProps) {
   const visitor = useVisitor();
-  const [mode, setMode] = useState<"show" | "edit" | "delete">("show");
   const card = useRef<HTMLElement>(null);
   useEffect(() => {
     if (selected) card.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -25,7 +28,6 @@ export function LocationCard({ club, place, travel, selected }: LocationCardProp
   const select = () => {
     if (!selected) navigate(withParams({ highlight: place.name, selected_map_icon: null }), { replace: true });
   };
-  if (mode === "edit") return <LocationEditor club={club} place={place} onClose={() => setMode("show")} />;
   const { name, albums, description, approach, attributes } = place;
   return (
     <section ref={card} className={`location ${selected ? "selected" : ""}`} aria-label={name} onClick={select}>
@@ -35,8 +37,8 @@ export function LocationCard({ club, place, travel, selected }: LocationCardProp
           <Link className="button small" href={links.albumsAt(name)}>{albums.length} album{albums.length === 1 ? "" : "s"}</Link>
           {mayChange(visitor, place) && (
             <>
-              <button className="button small" onClick={() => setMode("edit")}>Edit</button>
-              <button className="button small" onClick={() => setMode("delete")}>Delete</button>
+              <button className="button small" onClick={onEdit}>Edit</button>
+              <button className="button small" onClick={onDelete}>Delete</button>
             </>
           )}
         </div>
@@ -56,7 +58,6 @@ export function LocationCard({ club, place, travel, selected }: LocationCardProp
           <Attributes attributes={attributes} />
         </div>
       </div>
-      {mode === "delete" && <DeleteDialog club={club} place={place} onClose={() => setMode("show")} />}
     </section>
   );
 }
@@ -81,7 +82,7 @@ function PlaceView({ place, selected }: { place: ClubLocation; selected: boolean
   return (
     <>
       <PlaceMap markers={markers} selected={current && groupKey(current)} onSelect={select} />
-      <NavigationButtons name={place.name} point={current ?? null} />
+      <NavigationButtons name={place.name} point={current ?? null} page={links.location(place.name)} />
     </>
   );
 }

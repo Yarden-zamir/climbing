@@ -3,6 +3,7 @@ import { addMemes } from "../../actions";
 import { preparePicture, type ReadyPicture } from "../../pictures";
 import { Dialog } from "../../ui/dialog";
 import { Form, useWork } from "../../ui/form";
+import { Problem } from "../../ui/problem";
 import { DropArea } from "../../ui/picture";
 import { toast } from "../../ui/toast";
 
@@ -30,7 +31,7 @@ export function MemeForm({ onClose }: { onClose: () => void }) {
         onSubmit={save}
       >
         <DropArea label="Meme Images" hint="Click to select images or drag & drop" multiple onFiles={choose} />
-        {problem && <p className="problem" role="alert">{problem}</p>}
+        <Problem error={problem} />
         <div className="previews">
           {chosen.map((picture) => (
             <figure key={picture.preview}>

@@ -46,8 +46,9 @@ export async function subscribe(topics: Topics): Promise<void> {
   const { publicKey } = await askDevice({ action: "key" });
   const { pushManager } = await navigator.serviceWorker.ready;
   let subscription = await pushManager.getSubscription();
-  // A subscription of the old app belongs to the key of the old server, which cannot deliver any more.
-  if (subscription && !sameKey(subscription.options.applicationServerKey, publicKey)) {
+  // The one of the old app has the key of the old server. Another can belong to a member who used this browser before.
+  // Neither works for this member, and a new one ends the messages of the other to this browser.
+  if (subscription && !(sameKey(subscription.options.applicationServerKey, publicKey) && (await readTopics()))) {
     await subscription.unsubscribe();
     subscription = null;
   }

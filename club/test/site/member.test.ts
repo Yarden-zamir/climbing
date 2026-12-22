@@ -1,7 +1,7 @@
 /** What a guest and a member do on the pages: the real app in a browser, with the real rules behind it. */
 import type { Browser } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { confirm, launch, PNG, visit, type Visit } from "../support/browser";
+import { confirm, launch, PNG, slowDown, visit, type Visit } from "../support/browser";
 import { MEMBER, sampleClub } from "../support/sample";
 import { serveApp, startSite, type LocalSite } from "../support/site";
 
@@ -196,26 +196,34 @@ describe("a member", () => {
     await editor.getByLabel("Text of the icon").fill("Wall");
     await editor.getByRole("button", { name: "Place", exact: true }).click();
     await editor.locator(".map").click({ position: { x: 60, y: 60 } });
-    await editor.getByText("Wall").waitFor();
+    await editor.getByRole("button", { name: "📍 Wall" }).waitFor(); // The map shows the text as well, under the mouse.
     await editor.getByRole("button", { name: "Save" }).click();
     await page.getByText("Juniper Cove updated").waitFor();
     const { data } = row("locations", "Juniper Cove")!;
     expect(data).toMatchObject({ description: "Short routes.", attributes: [{ key: "Shade", value: "" }] });
     expect(data.markers).toMatchObject([{ label: "Parking", lat: 32.602 }, { label: "Wall", emoji: "📍" }]);
+
+    const card = page.getByRole("region", { name: "Juniper Cove", exact: true });
+    await card.getByText("Short routes.").waitFor();
+    await card.getByRole("button", { name: "Edit" }).click();
+    await editor.getByRole("button", { name: "Cancel" }).click();
+    await card.getByText("Short routes.").waitFor();
     await close();
   });
 
-  it("adds a place in the form of an album, and deletes it", async () => {
+  it("adds a place in the form of an album, and deletes it, also while the site is slow", async () => {
     const { page, close } = await visitClub("/albums?action=add");
+    await slowDown(page, 1300);
     await page.getByRole("button", { name: "Add new location…" }).click();
     await page.getByLabel("Name of the new location").fill("Moonstone");
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect.poll(() => page.getByRole("checkbox", { name: "Moonstone" }).isChecked()).toBe(true);
+    await page.getByRole("checkbox", { name: "Moonstone", checked: true }).waitFor();
     expect(row("locations", "Moonstone")?.createdBy).toBe(MEMBER);
     await page.goto(`${site.url}/locations`);
     await page.getByRole("region", { name: "Moonstone" }).getByRole("button", { name: "Delete" }).click();
     await confirm(page);
-    await expect.poll(() => row("locations", "Moonstone")).toBeUndefined();
+    await page.getByText("Moonstone deleted").waitFor();
+    expect(row("locations", "Moonstone")).toBeUndefined();
     await close();
   });
 

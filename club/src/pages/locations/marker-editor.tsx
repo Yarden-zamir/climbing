@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { groupKey, groupMarkers, moveGroup, ungroup } from "../../model/places";
 import type { Marker } from "../../model/rows";
+import { Boundary, part, Problem } from "../../ui/problem";
 
 // The list of all emojis is large, and few people open it.
-const EmojiPicker = lazy(async () => ({ default: (await import("./emoji-picker")).EmojiPicker }));
+const EmojiPicker = part(async () => (await import("./emoji-picker")).EmojiPicker);
 
 /** What the club marks most often. The first one is where the cars stay. */
 const USUAL = [
@@ -91,7 +92,9 @@ export function MarkerEditor({ markers, selected, placing, onSelect, onChange, o
       {picking && (
         <div className="emoji-choice">
           {USUAL.map(([each, name]) => <button key={each} type="button" title={name} onClick={() => choose(each, name)}>{each}</button>)}
-          <Suspense fallback={<p className="hint">Loading all emojis…</p>}><EmojiPicker onPick={choose} /></Suspense>
+          <Boundary fallback={(error) => <Problem error={error} />}>
+            <Suspense fallback={<p className="hint">Loading all emojis…</p>}><EmojiPicker onPick={choose} /></Suspense>
+          </Boundary>
         </div>
       )}
     </div>

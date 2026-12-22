@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { useMemberAction } from "../../account/sign-in";
+import { useAddForm } from "../../account/add-form";
 import { intoColumns } from "../../model/columns";
 import { formatMoment } from "../../model/dates";
 import type { Club } from "../../model/club";
 import type { Kept, Meme } from "../../model/rows";
-import { navigate, useRoute, withParams } from "../../router";
+import { pictureUrl } from "../../pictures";
 import { Fab, Fabs } from "../../ui/overlay";
-import { useVisitor } from "../../visitor";
 import { MemeForm } from "./meme-form";
 import { MemeMenu } from "./meme-menu";
 
@@ -16,12 +15,9 @@ const heightOf = (meme: Meme) =>
   meme.pictures.reduce((sum, { width = 1, height = 1 }) => sum + height / width, DATE_LINE);
 
 export function MemesPage({ club: { memes } }: { club: Club }) {
-  const visitor = useVisitor();
-  const memberAction = useMemberAction();
-  const { search } = useRoute();
+  const adding = useAddForm();
   const columns = useColumnCount();
   const [chosen, setChosen] = useState<Kept<Meme> | null>(null);
-  const add = memberAction(() => navigate(withParams({ action: "add" })), "/memes?action=add");
   return (
     <>
       {memes.length === 0 && (
@@ -37,10 +33,8 @@ export function MemesPage({ club: { memes } }: { club: Club }) {
           </div>
         ))}
       </div>
-      <Fabs><Fab tone="add" icon="➕" label="Add memes" onClick={add} /></Fabs>
-      {search.get("action") === "add" && visitor.canUse && (
-        <MemeForm onClose={() => navigate(withParams({ action: null }), { replace: true })} />
-      )}
+      <Fabs><Fab tone="add" icon="➕" label="Add memes" onClick={adding.start} /></Fabs>
+      {adding.open && <MemeForm onClose={adding.close} />}
       {chosen && <MemeMenu meme={chosen} onClose={() => setChosen(null)} />}
     </>
   );
@@ -63,8 +57,8 @@ function MemeCard({ meme, onMenu }: { meme: Kept<Meme>; onMenu: () => void }) {
       onPointerCancel={release}
       onPointerLeave={release}
     >
-      {meme.pictures.map(({ upload, url, width, height }) => (
-        <img key={upload} src={url} width={width} height={height} alt="Meme" loading="lazy" draggable={false} />
+      {meme.pictures.map((picture) => (
+        <img key={picture.upload} src={pictureUrl(picture)} width={picture.width} height={picture.height} alt="Meme" loading="lazy" draggable={false} />
       ))}
       <footer>
         <time>{formatMoment(meme.createdAt)}</time>
