@@ -36,6 +36,8 @@ async function refreshOne(album: ClubAlbum): Promise<boolean> {
   });
   // The date stays as it is: Google Photos leaves out the year for an album of this year, and the year has passed since.
   const { title, description, imageUrl: cover } = page;
+  // Google answers with a page of its own when it does not show the album. Its title is not the one of the album.
+  if (!cover) throw new Error("The page has no album.");
   if (title === album.title && description === album.description && cover === album.cover) return false;
   await change("albums", album, { title, description, cover });
   return true;
