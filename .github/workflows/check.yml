@@ -40,7 +40,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Install the browser
-        run: npx playwright install --with-deps chromium-headless-shell
+        run: npx playwright install chromium-headless-shell
       - name: Rules, export, service worker and pages
         run: npm test
       - name: Rehearse the move with a made-up club (scripts/move/README.md)
@@ -70,7 +70,7 @@ jobs:
         run: uvx ruff check --select F --exclude .venv .
 
       - name: Install the browser for the browser tests
-        run: uv run playwright install --with-deps chromium
+        run: uv run playwright install chromium
 
       - name: End-to-end tests (API and browser)
         run: uv run pytest -q
