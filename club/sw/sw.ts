@@ -80,8 +80,10 @@ async function activate() {
 async function navigation(request: Request): Promise<Response> {
   const network = fetch(request);
   const stored = async () => (await (await caches.open(SHELL_CACHE)).match(SHELL_KEY, BY_ADDRESS)) ?? network;
+  // Every page is the app. A browser does not mark the request of a worker as one for a page, so the site can answer 404.
+  const page = network.then((answer) => (answer.status === 404 ? stored() : answer));
   const late = new Promise<Response>((resolve) => setTimeout(() => resolve(stored()), NAVIGATION_MS));
-  return Promise.race([network, late]).catch(stored);
+  return Promise.race([page, late]).catch(stored);
 }
 
 /** The name of an asset holds the hash of its content, so a stored one is always right. */

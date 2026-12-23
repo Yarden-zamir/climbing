@@ -45,6 +45,10 @@ beforeAll(async () => {
     }
     if (isPrivate && request.url!.startsWith("/_kitshn/"))
       return void response.writeHead(401, { "content-type": "application/json" }).end('{"error":{"code":"sign-in","message":"Sign in."}}');
+    // kitshn gives the page of an app only to a request for a document. A browser does not mark the request of a worker so.
+    const isPage = request.url !== "/" && !/^\/_kitshn\/|\./.test(request.url!);
+    if (isPage && request.headers["sec-fetch-dest"] !== "document")
+      return void response.writeHead(404, { "content-type": "text/plain", "cache-control": "no-store" }).end("Not found.");
     const code = /^\/assets\/(v\d+-)?.*\.(js|css|woff2)$/.exec(request.url!);
     if (code && (code[1] ?? "") !== (release ? `v${release}-` : "")) return void response.writeHead(404).end();
     const answer = await fetch(site.url + request.url!.replace(/^\/assets\/v\d+-/, "/assets/"), { redirect: "manual" });
@@ -106,6 +110,18 @@ it("brings the new app to a browser that has the old one, on one visit and witho
   expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ keep: "1" });
   await page.reload();
   await page.getByText("Mina Vale").waitFor();
+});
+
+it("shows every page that somebody opens or loads again, although the site does not find it for the worker", async () => {
+  serves = "new";
+  await page.goto(`${address}/crew`);
+  await workerIsReady();
+  for (const path of ["/albums", "/crew"]) {
+    await page.goto(address + path);
+    await page.locator("#app > *").first().waitFor();
+    await page.reload();
+    await page.locator("#app > *").first().waitFor();
+  }
 });
 
 it("starts without a connection, on every page, with the club of the last visit", async () => {
