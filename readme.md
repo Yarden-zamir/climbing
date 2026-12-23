@@ -1,6 +1,6 @@
 # Climbing App
 
-> **The club moves to one Active Site** ([issue 58](https://github.com/Yarden-zamir/climbing/issues/58)). The new app is in [club/](club/README.md), with its [Worker](worker/README.md) and the [scripts for the move](scripts/move/README.md). The rest of this page describes the old server, which runs until the move is done. Then it goes.
+> **The club runs on one Active Site** ([issue 58](https://github.com/Yarden-zamir/climbing/issues/58)). The app is in [club/](club/README.md), with its [Worker](worker/README.md) and the [scripts of the move](scripts/move/README.md). The rest of this page describes the old server. It keeps running at `climbing-old` as the way back until the club confirms the move. Then it goes.
 
 A modern, animated web app for browsing climbing albums, managing crew, and sharing memes. Features beautiful transitions, real-time push notifications, PWA installation, and a modular FastAPI backend on DuckDB.
 
@@ -183,7 +183,7 @@ Admins can:
 
 ## Deployment
 
-The [checks](.github/workflows/check.yml) cover the new club, its Worker, Python, browser flows and the demo site. The [deployment workflow](.github/workflows/kitshn.yml) runs on the [production branch](https://github.com/Yarden-zamir/climbing/tree/main). Separate runners deploy the old server and the [sites with their Worker](demo/README.md#deployment-isolation). Only the runner of the old server receives the GitHub production settings.
+The [checks](.github/workflows/check.yml) cover the new club, its Worker, Python, browser flows and the demo site. The [deployment workflow](.github/workflows/kitshn.yml) runs on the [production branch](https://github.com/Yarden-zamir/climbing/tree/main). Separate runners deploy the old server and then the [sites with their Worker](demo/README.md#deployment-isolation). Only the runner of the old server receives the GitHub production settings.
 
 ## Customization
 

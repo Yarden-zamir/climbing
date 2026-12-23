@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_only_the_old_server_receives_compose_settings(tmp_path):
     job = yaml.safe_load((ROOT / ".github/workflows/kitshn.yml").read_text())["jobs"]["deploy"]
-    assert set(job["strategy"]["matrix"]["target"]) == {"server", "sites"}
+    # The old server gives up an address before the club takes it.
+    assert job["strategy"]["matrix"]["target"] == ["server", "sites"]
+    assert job["strategy"]["max-parallel"] == 1
     assert job["environment"] == "${{ matrix.target == 'server' && 'prod' || '' }}"
     server = [step for step in job["steps"] if step.get("if") == "matrix.target == 'server'"]
     other = [step for step in job["steps"] if step not in server]
