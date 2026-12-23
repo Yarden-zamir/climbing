@@ -24,7 +24,7 @@
   .editing &:not(.locked) { outline: 2px dashed var(--teal); }
 
   > .cover { border-radius: 8px 8px 0 0; }
-  h3 { margin: 0 0 0.5rem; font-size: 1.2rem; }
+  h2 { margin: 0 0 0.5rem; font-size: 1.2rem; }
   p { margin: 0; color: var(--soft); font-size: 0.9rem; line-height: 1.4; }
   footer {
     display: flex;
@@ -72,7 +72,7 @@
   .album-card:hover & a:not(:first-child), &:focus-within a:not(:first-child) { margin-left: 4px; }
   a:hover .face { border-color: var(--teal); }
 }
-.album-date { margin-left: auto; color: #999; font-size: 0.85rem; a { color: #9adbbd; text-decoration: none; } a:hover { text-decoration: underline; } }
+.album-date { margin-left: auto; color: #999; font-size: 0.85rem; a { color: #9adbbd; text-underline-offset: 3px; } }
 
 .edit-note {
   position: fixed;

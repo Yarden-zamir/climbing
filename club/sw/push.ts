@@ -2,6 +2,8 @@
  * A push message carries only a random number. The worker asks the site for the text, which it gives to somebody who is
  * a member at that moment, so an ended membership ends the notifications as well.
  */
+import { isFormOpen } from "../src/open-form";
+
 type Shown = NotificationOptions & { title: string };
 
 export async function receive(self: ServiceWorkerGlobalScope, event: PushEvent) {
@@ -30,7 +32,8 @@ export async function openNotification(self: ServiceWorkerGlobalScope, event: No
   const target = new URL((event.notification.data as { url?: string } | null)?.url ?? "/", origin);
   if (target.origin !== origin) return;
   const [window] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  if (!window) return void (await self.clients.openWindow(target.href));
+  // To show the page, the window loads again, and a form in it would lose its text.
+  if (!window || (await isFormOpen())) return void (await self.clients.openWindow(target.href));
   await window.focus();
   await window.navigate(target.href);
 }

@@ -22,7 +22,7 @@ export function MemesPage({ club: { memes } }: { club: Club }) {
     <>
       {memes.length === 0 && (
         <section className="message">
-          <h1>No memes yet</h1>
+          <h2>No memes yet</h2>
           <p>Be the first to share a meme!</p>
         </section>
       )}

@@ -51,6 +51,21 @@ it("keeps the title and the cover of an album when Google Photos answers with a 
   await close();
 });
 
+it("goes on with the covers while somebody looks at another page, and starts no second run", async () => {
+  const meta = () => ({ ok: true, meta: { title: "Golden hour", description: "", imageUrl: "https://lh3.googleusercontent.com/fresh", date: "", dateIso: null } });
+  const { page, calls, close } = await visit(browser, `${site.url}/admin`, { hooks: { meta } });
+  await page.getByRole("button", { name: "Refresh album covers" }).click();
+  await page.getByRole("link", { name: "Crew", exact: true }).click();
+  await page.getByText("Mina Vale").waitFor();
+  await page.goBack();
+  await page.getByRole("heading", { name: "Refresh albums" }).waitFor();
+  expect(await page.getByRole("button", { name: "Stop" }).count()).toBe(1);
+  await page.getByText("2 of 2 albums read, 2 changed").waitFor();
+  await page.getByRole("button", { name: "Refresh album covers" }).waitFor();
+  expect(calls.length).toBe(2);
+  await close();
+});
+
 it("sends an announcement after a question", async () => {
   const { page, calls, close } = await visit(browser, `${site.url}/admin`);
   await page.getByRole("tab", { name: "Notifications" }).click();
@@ -86,6 +101,24 @@ it("moves the albums of a place that goes away", async () => {
   await confirm(page);
   await expect.poll(() => byId("locations", "ridge")).toBeUndefined();
   expect(byId("albums", "ridge")!.data.location).toBe("cove");
+  await close();
+});
+
+it("deletes a place on the second try when the first one stopped halfway", async () => {
+  const club = sampleClub();
+  for (const row of club.rows) if (row.collection === "albums") row.data = { ...row.data, location: "ridge" };
+  site.load(club);
+  const { page, close } = await visit(browser, `${site.url}/locations`);
+  let changes = 0;
+  await page.route(/_kitshn\/data\/albums\//, (route) => (++changes === 2 ? route.abort() : route.continue()));
+  await page.getByRole("region", { name: "Sunset Ridge" }).getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("combobox").selectOption({ label: "Juniper Cove" });
+  await confirm(page);
+  await page.getByText("The club did not answer").waitFor();
+  expect(site.rows("albums").map(({ data }) => data.location).sort()).toEqual(["cove", "ridge"]);
+  await confirm(page);
+  await page.getByText("Sunset Ridge deleted").waitFor();
+  expect(site.rows("albums").map(({ data }) => data.location)).toEqual(["cove", "cove"]);
   await close();
 });
 

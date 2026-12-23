@@ -43,6 +43,7 @@ it("shows nothing when the member is gone, the answer is for another message, or
 });
 
 it("opens the page of a notification in the window that is there, and no other site", async () => {
+  vi.stubGlobal("navigator", { locks: { query: async () => ({ held: [] }) } });
   const window = { focus: vi.fn(), navigate: vi.fn() };
   const click = (url: string, self: ReturnType<typeof worker>) =>
     openNotification(self as never, { notification: { close: vi.fn(), data: { url } } } as never);

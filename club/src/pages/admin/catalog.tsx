@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { sameWords, type Club } from "../../model/club";
 import type { CatalogKind } from "../../model/rows";
 import { addToCatalog, removeFromCatalog } from "../../catalog";
+import { holdForm } from "../../open-form";
 import { ask } from "../../ui/dialog";
 import { useWork } from "../../ui/form";
 import { Problem } from "../../ui/problem";
@@ -19,6 +20,7 @@ export const Catalog = ({ club }: { club: Club }) => KINDS.map((each) => <Catalo
 function CatalogSection({ club, kind, title }: { club: Club; kind: CatalogKind; title: string }) {
   const [name, setName] = useState("");
   const { busy, problem, run } = useWork();
+  useEffect(holdForm, []);
   const entries = club.catalog[kind];
   const add = () =>
     run(async () => {

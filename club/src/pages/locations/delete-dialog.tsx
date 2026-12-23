@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { deleteLocation } from "../../actions";
+import { readLocation } from "../../club-data";
 import { mayChange } from "../../model/access";
-import type { Club, ClubLocation } from "../../model/club";
+import type { Club, ClubAlbum, ClubLocation } from "../../model/club";
 import { Dialog } from "../../ui/dialog";
 import { Form } from "../../ui/form";
 import { toast } from "../../ui/toast";
@@ -11,10 +12,14 @@ import { useVisitor } from "../../visitor";
 export function DeleteDialog({ club, place, onClose }: { club: Club; place: ClubLocation; onClose: () => void }) {
   const visitor = useVisitor();
   const [moveTo, setMoveTo] = useState("");
-  const movable = place.albums.filter((album) => mayChange(visitor, album));
-  const others = place.albums.length - movable.length;
+  const tried = useRef(false);
+  const isMovable = (album: ClubAlbum) => mayChange(visitor, album);
+  const others = place.albums.filter((album) => !isMovable(album)).length;
   const remove = async () => {
-    await deleteLocation(place, moveTo || null, movable);
+    // A try that stopped halfway has moved some of the albums. The next one starts from the place as it is now.
+    const current = tried.current ? await readLocation(place.id) : place;
+    tried.current = true;
+    if (current) await deleteLocation(current, moveTo || null, current.albums.filter(isMovable));
     toast(`${place.name} deleted`, { tone: "success" });
     onClose();
   };

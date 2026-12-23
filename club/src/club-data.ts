@@ -47,6 +47,12 @@ export async function refresh(names: readonly Collection[] = COLLECTIONS): Promi
   }
 }
 
+/** Reads a place and its albums again. The result is undefined when somebody deleted the place. */
+export async function readLocation(id: string) {
+  await refresh(["albums", "locations"]);
+  return state.get().club?.locations.find((place) => place.id === id);
+}
+
 /** A climber as the site last gave it, or undefined when somebody deleted them. */
 export const latestClimber = (id: string) => state.get().club?.crew.find((climber) => climber.id === id);
 
@@ -80,15 +86,19 @@ function put<C extends Collection>(name: C, id: string, row: Kept<Rows[C]> | nul
 /** A row as somebody saw it: the revision says which version that was. */
 type Seen = { id: string; revision: string };
 
-/**
- * Adds a row. `taken` says why the club cannot have it, such as a name that is in use. Nobody tells this window what others
- * add, so it reads the rows again first.
- */
-export async function add<C extends Collection>(name: C, data: Rows[C], taken?: (club: Club) => string | null): Promise<Kept<Rows[C]>> {
-  if (taken) await refresh([name]);
+/** Says why the club cannot have a row, such as a name that is in use. */
+type Taken = (club: Club) => string | null;
+/** Nobody tells this window what others add, so it reads the rows again before a name counts as free. */
+async function refuseTaken(name: Collection, taken: Taken) {
+  await refresh([name]);
   const { club } = state.get();
-  const reason = club && taken?.(club);
+  const reason = club && taken(club);
   if (reason) throw new Error(reason);
+}
+
+/** Adds a row. */
+export async function add<C extends Collection>(name: C, data: Rows[C], taken?: Taken): Promise<Kept<Rows[C]>> {
+  if (taken) await refuseTaken(name, taken);
   const row = await addRow(name, data);
   put(name, row.id, row);
   return row;
@@ -98,7 +108,8 @@ export async function add<C extends Collection>(name: C, data: Rows[C], taken?: 
  * Changes the given fields of a row that a person saw. Pass the row as it was when they opened the form: when somebody
  * else changed it since, the site refuses this (status 409), and nobody loses anything.
  */
-export async function change<C extends Collection>(name: C, row: Seen, fields: Partial<Rows[C]>): Promise<void> {
+export async function change<C extends Collection>(name: C, row: Seen, fields: Partial<Rows[C]>, taken?: Taken): Promise<void> {
+  if (taken) await refuseTaken(name, taken);
   put(name, row.id, await current(name, row, changeRow(name, row, fields)));
 }
 

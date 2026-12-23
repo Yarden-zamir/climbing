@@ -125,7 +125,42 @@ describe("a change of somebody else", () => {
   });
 });
 
+/** Somebody taps a notification. Only the browser can do that, so this calls the worker, and lists the new windows it asks for. */
+const tapNotification = async (page: Page, url: string) => {
+  const worker = page.context().serviceWorkers()[0] ?? (await page.context().waitForEvent("serviceworker"));
+  return worker.evaluate(async (url) => {
+    const self = globalThis as unknown as ServiceWorkerGlobalScope;
+    const opened: string[] = [];
+    self.clients.openWindow = async (address) => (opened.push(new URL(address).pathname), null);
+    WindowClient.prototype.focus = async function () { return this; };
+    let work: Promise<unknown> | undefined;
+    self.dispatchEvent(Object.assign(new ExtendableEvent("notificationclick"), {
+      notification: { close() {}, data: { url } },
+      waitUntil: (promise: Promise<unknown>) => (work = promise),
+    }));
+    await work;
+    return opened;
+  }, url);
+};
+
 describe("an open form", () => {
+  it("keeps its text when somebody taps a notification", async () => {
+    const { page, close } = await visit(browser, `${site.url}/crew?action=add`, { serviceWorkers: "allow" });
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      while (!navigator.serviceWorker.controller) await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const name = page.getByLabel("Full Name");
+    await name.fill("Rae Park");
+    expect(await tapNotification(page, "/memes")).toEqual(["/memes"]);
+    expect(await name.inputValue()).toBe("Rae Park");
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held!.length)).toBe(0);
+    expect(await tapNotification(page, "/memes")).toEqual([]);
+    await page.getByText("No memes yet").waitFor();
+    await close();
+  });
+
   it.each([
     { path: "/crew?action=add", form: "Add New Crew Member", field: "Full Name", text: "Rae Park", submit: "Add Crew Member" },
     { path: "/albums?action=add", form: "Add New Album", field: "Name of the new location", text: "Moonstone", submit: "Add" },

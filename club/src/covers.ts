@@ -2,21 +2,41 @@
 import { change } from "./club-data";
 import { isRefused } from "./errors";
 import type { ClubAlbum } from "./model/club";
+import { signal } from "./signal";
 import { readAlbumPage } from "./site";
 
-export type Progress = { total: number; done: number; changed: number; failed: string[] };
+type Progress = { total: number; done: number; changed: number; failed: string[] };
 
 /** The site allows 60 calls a minute to each member. */
 const PAUSE_MS = 1100;
 const FULL_MINUTE_MS = 60_000;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function refreshCovers(albums: ClubAlbum[], report: (progress: Progress) => void, stop: AbortSignal) {
+/** The run goes on when somebody leaves the Dashboard, so its state lives here. There is never more than one. */
+const state = signal<{ busy: boolean; progress: Progress | null; problem: unknown }>({ busy: false, progress: null, problem: null });
+export const useCoverRefresh = state.use;
+let stopping = false;
+export const stopCoverRefresh = () => void (stopping = true);
+
+export async function refreshCovers(albums: ClubAlbum[]): Promise<void> {
+  if (state.get().busy) return;
+  stopping = false;
+  state.set({ busy: true, progress: null, problem: null });
+  let problem: unknown = null;
+  try {
+    await readAll(albums);
+  } catch (error) {
+    problem = error;
+  }
+  state.set({ ...state.get(), busy: false, problem });
+}
+
+async function readAll(albums: ClubAlbum[]) {
   let progress: Progress = { total: albums.length, done: 0, changed: 0, failed: [] };
-  const step = (next: Partial<Progress>) => report((progress = { ...progress, ...next }));
+  const step = (next: Partial<Progress>) => state.set({ ...state.get(), progress: (progress = { ...progress, ...next }) });
   step({});
   for (const album of albums) {
-    if (stop.aborted) return;
+    if (stopping) return;
     try {
       const changed = await refreshOne(album);
       step({ done: progress.done + 1, changed: progress.changed + Number(changed) });

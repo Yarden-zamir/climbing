@@ -1,4 +1,5 @@
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { holdForm } from "../open-form";
 import { Problem } from "./problem";
 
 /** One piece of work that a person started: whether it still runs, and why it failed. */
@@ -26,6 +27,7 @@ type FormProps = {
 };
 export function Form({ submit, missing, onSubmit, onDelete, children }: FormProps) {
   const { busy, problem, run } = useWork();
+  useEffect(holdForm, []);
   return (
     <form
       onSubmit={(event) => {
