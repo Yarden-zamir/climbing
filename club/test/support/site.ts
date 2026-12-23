@@ -68,6 +68,8 @@ export async function startSite(identity: Identity, app: { url: string }): Promi
       database.close();
     }
   };
+  // A test reads the rows while the app writes. Without this mode such a read makes `kitshn try` refuse the write (status 500).
+  query((database) => database.exec("PRAGMA journal_mode = WAL"));
   return {
     url,
     load: (snapshot) => query((database) => writeSnapshot(database, snapshot)),
