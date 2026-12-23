@@ -184,6 +184,29 @@ describe("an open form", () => {
     await close();
   });
 
+  it("saves for somebody who signed in again and presses before the site has said who they are", async () => {
+    const { page, close } = await visit(browser, `${site.url}/albums`);
+    await page.getByRole("button", { name: "Edit albums" }).click();
+    await page.getByRole("button", { name: "Sea breeze" }).click();
+    const form = page.getByRole("dialog", { name: "Edit Album" });
+    await form.getByRole("checkbox", { name: "Leo Brook" }).check();
+    const signInAgain = await endSession(page);
+    const update = form.getByRole("button", { name: "Update Album" });
+    await update.click();
+    await form.getByText("What you typed stays here").waitFor();
+
+    await signInAgain();
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/_kitshn/me", async (route) => (await held, route.continue()));
+    await comeBack(page);
+    await update.click();
+    answer();
+    await page.getByText("Sea breeze updated").waitFor();
+    expect(byId("albums", "cove")!.data.crew).toContain("leo");
+    await close();
+  });
+
   it("keeps the chosen pictures of memes when the session ends", async () => {
     const { page, close } = await visit(browser, `${site.url}/memes?action=add`);
     await page.getByLabel("Meme Images").setInputFiles({ name: "picture.png", mimeType: "image/png", buffer: PNG });
