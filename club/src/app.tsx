@@ -74,13 +74,16 @@ export function App() {
 function Page({ path }: { path: string }) {
   const { club, problem } = useClubState();
   const Text = TEXTS[path]?.page;
-  if (Text) return <Text />;
+  // The navigation shows which page this is. Somebody who hears the page needs a heading. The other pages show one.
+  const heading = NAV.includes(path) && <h1 className="unseen">{(PAGES[path] ?? TEXTS[path])!.title}</h1>;
+  if (Text) return <>{heading}<Text /></>;
   const ClubPage = PAGES[path]?.page;
   if (!ClubPage) return <Message title="There is no such page"><Link className="button primary" href="/crew">Go to the crew</Link></Message>;
   if (club)
     return (
       <>
         {isRefused(problem) && <EndedNote ended={statusOf(problem) === 403 ? "You cannot open the club any more." : "You are not signed in any more."} />}
+        {heading}
         <ClubPage club={club} />
       </>
     );

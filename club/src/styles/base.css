@@ -13,7 +13,7 @@
   --deep-teal: #018786;
   --orange: #ff7a3d;
   --red: #cf6679;
-  --pink: #f3646e;
+  --pink: #f5737c;
   --green: #00b894;
   --surface: linear-gradient(135deg, #1a1a1a, #2d2d2d);
   --nav-height: 70px;
@@ -165,7 +165,10 @@ hr { margin: 0.75rem 0; border: 0; border-top: 1px solid rgb(255 255 255 / 10%);
 }
 
 .message, .empty { padding: 4rem 2rem; text-align: center; color: var(--soft); }
-.message h1 { color: var(--text); }
+.message :is(h1, h2) { margin: 0.67em 0; color: var(--text); font-size: 2em; }
+
+/** Only for somebody who hears the page. */
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .loading {
   width: 40px;

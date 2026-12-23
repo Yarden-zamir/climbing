@@ -12,13 +12,13 @@ export function AlbumCard({ album, spotlight, locked, onEdit }: AlbumCardProps) 
     <article className={`album-card ${isNew ? "new" : ""} ${spotlight ? "spotlight" : ""} ${locked ? "locked" : ""}`}>
       <Cover album={album} size={800} />
       <div className="album-text">
-        <h3 dir="auto">
+        <h2 dir="auto">
           {onEdit || locked ? (
             <button className="card-link" disabled={locked} onClick={onEdit}>{title}</button>
           ) : (
             <a className="card-link" href={url} target="_blank" rel="noopener noreferrer">{title}</a>
           )}
-        </h3>
+        </h2>
         <p dir="auto">{description}</p>
         <footer>
           <div className="faces">

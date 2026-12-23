@@ -1,19 +1,10 @@
-import { useRef, useState } from "react";
-import { refreshCovers, type Progress } from "../../covers";
+import { refreshCovers, stopCoverRefresh, useCoverRefresh } from "../../covers";
 import type { Club } from "../../model/club";
-import { useWork } from "../../ui/form";
 import { Problem } from "../../ui/problem";
 
 export function Dashboard({ club }: { club: Club }) {
   const counts = { Climbers: club.crew, Albums: club.albums, Locations: club.locations, Memes: club.memes };
-  const [progress, setProgress] = useState<Progress | null>(null);
-  const stop = useRef(new AbortController());
-  const { busy, problem, run } = useWork();
-  const start = () =>
-    run(async () => {
-      stop.current = new AbortController();
-      await refreshCovers(club.albums, setProgress, stop.current.signal);
-    });
+  const { busy, progress, problem } = useCoverRefresh();
   return (
     <>
       <dl className="counts">
@@ -23,9 +14,9 @@ export function Dashboard({ club }: { club: Club }) {
         <h2>Refresh albums</h2>
         <p>Google Photos changes the address of a cover from time to time. This reads the title, the text and the cover of every album again.</p>
         {busy ? (
-          <button className="button" onClick={() => stop.current.abort()}>Stop</button>
+          <button className="button" onClick={stopCoverRefresh}>Stop</button>
         ) : (
-          <button className="button primary" onClick={start}>🔄 Refresh album covers</button>
+          <button className="button primary" onClick={() => refreshCovers(club.albums)}>🔄 Refresh album covers</button>
         )}
         {progress && (
           <p role="status">

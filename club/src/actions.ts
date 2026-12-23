@@ -4,12 +4,15 @@
  */
 import { add, change, latestClimber, remove } from "./club-data";
 import { statusOf } from "./errors";
-import { nameProblem, type ClubAlbum, type ClubClimber, type ClubLocation } from "./model/club";
+import { nameProblem, type Club, type ClubAlbum, type ClubClimber, type ClubLocation } from "./model/club";
 import type { Album, Climber, Kept, Learned, Location, Meme } from "./model/rows";
 import { discard, withPicture, type ReadyPicture } from "./pictures";
 import { tellMembers } from "./site";
 
 const namesOf = (things: { name: string }[]) => things.map((thing) => thing.name);
+/** Why a climber or a place cannot take this name, or null. */
+const renameProblem = (name: string, id: string, all: { id: string; name: string }[]) =>
+  nameProblem(name, namesOf(all.filter((each) => each.id !== id)));
 
 type ClimberFields = Pick<Climber, "name" | "homes" | "skills">;
 
@@ -22,9 +25,11 @@ export async function addClimber(fields: ClimberFields, face: ReadyPicture | nul
 }
 
 export async function changeClimber(climber: ClubClimber, fields: Partial<Climber>, face: ReadyPicture | null = null) {
-  if (!face) await change("crew", climber, fields);
+  const { name } = fields;
+  const taken = name === undefined ? undefined : (club: Club) => renameProblem(name, climber.id, club.crew);
+  if (!face) await change("crew", climber, fields, taken);
   else {
-    await withPicture(face, "face", (picture) => change("crew", climber, { ...fields, face: picture }));
+    await withPicture(face, "face", (picture) => change("crew", climber, { ...fields, face: picture }, taken));
     await discard(climber.face);
   }
   return climber.id;
@@ -100,3 +105,6 @@ export const addLocation = async (fields: Pick<Location, "name"> & Partial<Locat
   (await add("locations", { description: "", approach: "", markers: [], attributes: [], ...fields }, (club) =>
     nameProblem(fields.name, namesOf(club.locations)),
   )).id;
+
+export const changeLocation = (place: ClubLocation, fields: Pick<Location, "name"> & Partial<Location>) =>
+  change("locations", place, fields, (club) => renameProblem(fields.name, place.id, club.locations));

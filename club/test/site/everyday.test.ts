@@ -265,6 +265,35 @@ describe("two people at once", () => {
     expect(site.rows("locations").filter(({ data }) => data.name === "Quiet Gully")).toHaveLength(1);
     await close();
   });
+
+  it("gives a climber no name that is in use since", async () => {
+    const [{ page, close }, other] = await Promise.all([openClub("/crew?highlight=Leo%20Brook"), openClub("/crew?action=add")]);
+    await page.getByRole("button", { name: "Edit Leo Brook" }).click();
+    await other.page.getByLabel("Full Name").fill("Rae Park");
+    await other.page.getByRole("button", { name: "Add Crew Member" }).click();
+    await other.page.getByText("Rae Park joined the crew").waitFor();
+    await page.getByLabel("Full Name").fill("Rae Park");
+    await page.getByRole("button", { name: "Update Crew Member" }).click();
+    await page.getByRole("alert").getByText("Rae Park exists already.").waitFor();
+    await page.getByLabel("Full Name").fill("leo brook"); // Their own name is free for them.
+    await page.getByRole("button", { name: "Update Crew Member" }).click();
+    await page.getByText("leo brook updated").waitFor();
+    expect(site.rows("crew").map(({ data }) => data.name).sort()).toEqual(["Ari Fern", "Mina Vale", "Rae Park", "leo brook"]);
+    await Promise.all([close(), other.close()]);
+  });
+
+  it("gives a place no name that is in use since", async () => {
+    const [{ page, close }, other] = await Promise.all([openClub("/locations"), openClub("/locations?q=Moonstone")]);
+    await page.getByRole("region", { name: "Juniper Cove", exact: true }).getByRole("button", { name: "Edit" }).click();
+    const editor = page.getByRole("region", { name: "Edit Juniper Cove" });
+    await other.page.getByRole("button", { name: "Add Location" }).click();
+    await other.page.getByRole("region", { name: "Moonstone", exact: true }).waitFor();
+    await editor.getByLabel("Location name").fill("Moonstone");
+    await editor.getByRole("button", { name: "Save" }).click();
+    await editor.getByRole("alert").getByText("Moonstone exists already.").waitFor();
+    expect(site.rows("locations").map(({ data }) => data.name).sort()).toEqual(["Juniper Cove", "Moonstone", "Sunset Ridge"]);
+    await Promise.all([close(), other.close()]);
+  });
 });
 
 it("empties the field of a search with Clear", async () => {
@@ -317,4 +346,47 @@ it("keeps the menu of a meme open when the finger goes up after a long press", a
   await page.waitForTimeout(300);
   expect(await page.getByRole("dialog", { name: "Meme" }).count()).toBe(1);
   await close();
+});
+
+describe("somebody who hears the page or sees little", () => {
+  it.each(["Crew", "Albums", "Locations", "Knowledge", "Memes"])("finds one main heading: %s", async (title) => {
+    const { page, close } = await openClub(`/${title.toLowerCase()}`);
+    await page.getByRole("heading", { level: 1, name: title, exact: true }).waitFor();
+    expect(await page.getByRole("heading", { level: 1 }).count()).toBe(1);
+    await close();
+  });
+
+  it("tells the place of an album from the text around it without its color", async () => {
+    const { page, close } = await openClub("/albums");
+    const line = page.locator(".album-date a", { hasText: "Sunset Ridge" });
+    expect(await line.evaluate((link) => getComputedStyle(link).textDecorationLine)).toBe("underline");
+    await close();
+  });
+
+  it("can read every badge of a climber", async () => {
+    const club = sampleClub();
+    const mina = club.rows.find(({ id }) => id === "mina")!;
+    mina.data = { ...mina.data, achievements: [{ name: "Multi pitch" }], tags: ["Guide"] };
+    site.load(club);
+    const { page, close } = await openClub("/crew");
+    const badges = page.locator("tr", { hasText: "Mina Vale" }).locator(".badge");
+    await badges.first().waitFor();
+    // The contrast of WCAG 2.2, which asks for 4.5.
+    const contrasts = await badges.evaluateAll((all) => {
+      const light = (color: string) => {
+        const [r, g, b] = color.match(/[\d.]+/g)!.map((part) => {
+          const value = Number(part) / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05;
+      };
+      return all.map((badge) => {
+        const { color, backgroundColor } = getComputedStyle(badge);
+        return [badge.className, Math.max(light(color), light(backgroundColor)) / Math.min(light(color), light(backgroundColor))] as const;
+      });
+    });
+    expect(new Set(contrasts.map(([kind]) => kind))).toEqual(new Set(["badge skill", "badge achievement", "badge tag", "badge place"]));
+    expect(contrasts.filter(([, contrast]) => contrast < 4.5)).toEqual([]);
+    await close();
+  });
 });

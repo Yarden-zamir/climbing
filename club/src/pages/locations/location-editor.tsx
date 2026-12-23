@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { change } from "../../club-data";
+import { changeLocation } from "../../actions";
 import { nameProblem, type Club, type ClubLocation } from "../../model/club";
 import { groupKey, type Point } from "../../model/places";
 import type { Attribute, Marker } from "../../model/rows";
+import { holdForm } from "../../open-form";
 import { navigate, withParams } from "../../router";
 import { useWork } from "../../ui/form";
 import { Problem } from "../../ui/problem";
@@ -30,6 +31,7 @@ export function LocationEditor({ club, place, onClose }: LocationEditorProps) {
   const [placing, setPlacing] = useState<NewMarker | null>(null);
   const { busy, problem, run } = useWork();
 
+  useEffect(holdForm, []);
   const card = useRef<HTMLElement>(null);
   useEffect(() => {
     card.current!.scrollIntoView({ block: "start" }); // The taller editor would push its own top away.
@@ -47,7 +49,7 @@ export function LocationEditor({ club, place, onClose }: LocationEditorProps) {
     run(async () => {
       const wrong = nameProblem(name.trim(), club.locations.filter(({ id }) => id !== place.id).map((each) => each.name));
       if (wrong) throw new Error(wrong);
-      await change("locations", place, {
+      await changeLocation(place, {
         name: name.trim(),
         description: description.trim(),
         approach: approach.trim(),
