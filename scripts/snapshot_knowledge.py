@@ -1,12 +1,15 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow==12.3.0", "playwright==1.63.0"]
+# ///
 """Render the Excalidraw knowledge diagram to images for the Knowledge page.
 
-Writes static/knowledge-full.webp (lossless, high resolution) and
-static/knowledge-preview.webp (small, lossy, shown while the full one loads).
+Writes club/pictures/knowledge-full.webp (lossless, high resolution) and
+club/pictures/knowledge-preview.webp (small, lossy, shown while the full one loads).
 Exits 0 in all cases; prints "changed" when the full image differs from the committed one.
 
-    uv run python scripts/snapshot_knowledge.py
-
-Needs Playwright's Chromium: uv run playwright install chromium
+    uv run --with-requirements scripts/snapshot_knowledge.py playwright install chromium   # once
+    uv run scripts/snapshot_knowledge.py
 """
 
 import io
@@ -17,9 +20,9 @@ from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
 DIAGRAM_URL = "https://link.excalidraw.com/readonly/AtAowLIPvMThzN3XHsEf"
-STATIC = Path(__file__).resolve().parent.parent / "static"
-FULL = STATIC / "knowledge-full.webp"
-PREVIEW = STATIC / "knowledge-preview.webp"
+PICTURES = Path(__file__).resolve().parent.parent / "club/pictures"
+FULL = PICTURES / "knowledge-full.webp"
+PREVIEW = PICTURES / "knowledge-preview.webp"
 HIDE_UI = ".layer-ui__wrapper, .App-menu, .App-toolbar, header, .welcome-screen-center, .excalidraw .ToolIcon { display: none !important }"
 
 

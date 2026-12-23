@@ -7,8 +7,8 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { sampleClub } from "../support/sample";
 import { serveApp, startSite, type LocalSite } from "../support/site";
 
-/** The worker that phones have from the old server. When the server leaves the repository, this file moves next to the test. */
-const OLD_WORKER = readFileSync(new URL("../../../sw.js", import.meta.url));
+/** The worker of the server that the club had before. Phones that did not open the club since then still have it. */
+const OLD_WORKER = readFileSync(new URL("../support/old-worker.js", import.meta.url));
 const OLD_PAGE = `<!doctype html><title>Old app</title><h1>Old app</h1>
 <script>navigator.serviceWorker.register("/sw.js"); localStorage.auth_user_cache_v1 = "{}"; localStorage.keep = "1";</script>`;
 
