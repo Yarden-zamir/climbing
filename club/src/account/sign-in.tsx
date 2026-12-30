@@ -25,9 +25,8 @@ export function SignIn() {
   if (returnTo === null) return null;
   return (
     <Dialog title="Sign in to do that" className="small" onClose={() => destination.set(null)}>
-      <p>Everyone can look around. Members add climbs, places and memes. You sign in with Google or with a code by email, so there is no password.</p>
+      <p>Everyone can look around. Sign in, and you can add climbs, places and memes right away. Use Google or a code by email, so there is no password.</p>
       <button className="button primary wide" onClick={() => login(returnTo)}>Sign in</button>
-      <p>Not a member yet? Ask somebody from the club.</p>
     </Dialog>
   );
 }

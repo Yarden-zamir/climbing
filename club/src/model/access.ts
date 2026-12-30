@@ -11,5 +11,5 @@ export const mayAdd = (visitor: Visitor) => visitor.signedIn && visitor.canUse;
 export const mayAdminister = (visitor: Visitor) => visitor.signedIn && visitor.canControl;
 export const mayChange = (visitor: Visitor, thing: { createdBy: string | null }) =>
   mayAdminister(visitor) || (mayAdd(visitor) && thing.createdBy !== null && thing.createdBy === visitor.principalId);
-/** Signed in, and not a member: somebody whose access has not started or has ended. */
+/** Signed in, and may not add: somebody whom an administrator blocked, or while the club is closed to new people. */
 export const isWaiting = (visitor: Visitor) => visitor.signedIn && !visitor.canUse;

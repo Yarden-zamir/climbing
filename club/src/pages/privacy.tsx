@@ -37,7 +37,7 @@ export const PrivacyPage = () => (
     <h2>2. How We Use Your Information</h2>
     <ul>
       <li><strong>Display Content:</strong> All uploaded content is displayed publicly on the website</li>
-      <li><strong>User Authentication:</strong> To manage your membership and login sessions</li>
+      <li><strong>User Authentication:</strong> To know what you added, and to keep you signed in</li>
       <li><strong>Website Functionality:</strong> To provide features like photo albums and crew profiles</li>
       <li><strong>Community Features:</strong> To enable sharing and interaction within the climbing community</li>
     </ul>
@@ -76,7 +76,7 @@ export const PrivacyPage = () => (
     <h2>6. Your Rights and Choices</h2>
     <ul>
       <li><strong>Content Removal:</strong> You can delete what you added, and ask us to remove anything else</li>
-      <li><strong>Account Deletion:</strong> You can request the end of your membership</li>
+      <li><strong>Account Deletion:</strong> You can ask us to delete what you added</li>
       <li><strong>Data Access:</strong> You can request information about data we have collected</li>
       <li><strong>Cookies:</strong> You can disable cookies in your browser. You can then look around, but not sign in</li>
     </ul>

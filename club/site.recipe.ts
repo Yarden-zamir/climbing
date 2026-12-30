@@ -2,8 +2,8 @@
  * The rules of the club: who may read, add and change what. kitshn checks them on every request, so no page decides
  * about permission. A page only hides what these rules would refuse (src/model/access.ts).
  *
- * `view` is everyone who can open the site, `use` a member, `control` an administrator, `author` the member who added
- * the row. Nothing here opens the site: a new card belongs to its owner until a Wire on the kitshn map says otherwise.
+ * `view` is everyone who can open the site, `use` everybody who signed in (a member), `control` an administrator, `author`
+ * the member who added the row. Nothing here opens the site: a new card belongs to its owner until a Wire on the kitshn map says otherwise.
  */
 const byMembers = { read: "view", create: "use", update: "author | control", delete: "author | control" } as const;
 const byAdministrators = { read: "view", create: "control", update: "control", delete: "control" } as const;
