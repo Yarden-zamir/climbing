@@ -7,11 +7,9 @@ import { useVisitor } from "../../visitor";
 import { Announcement } from "./announcement";
 import { Catalog } from "./catalog";
 import { Dashboard } from "./dashboard";
-import { JoinRequests } from "./join-requests";
 
 const SECTIONS = {
   Dashboard: ({ club }: { club: Club }) => <Dashboard club={club} />,
-  "Join Requests": () => <JoinRequests />,
   "Skills & Attributes": ({ club }: { club: Club }) => <Catalog club={club} />,
   Notifications: () => <Announcement />,
 };

@@ -22,13 +22,6 @@ export const clubData = {
     memes: { rules: byMembers },
     // The names of skills, achievements and attributes that the forms offer.
     catalog: { rules: byAdministrators, shape: shape({ kind: text, name: text }) },
-    // Somebody without access asks for it. Only administrators read who asked.
-    requests: {
-      rules: { read: "control", create: "view", update: "none", delete: "control" },
-      shape: { fields: { email: text } },
-      createRateLimit: { max: 3, windowSec: 60 },
-      maxCreateBodyBytes: 1024,
-    },
   },
   uploads: {
     enabled: true,

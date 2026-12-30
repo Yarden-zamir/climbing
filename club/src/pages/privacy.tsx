@@ -27,7 +27,7 @@ export const PrivacyPage = () => (
     </ul>
     <h3>Information For Signing In</h3>
     <ul>
-      <li><strong>Email Address:</strong> We send a code to it when you sign in. Only administrators see it, also when you ask to join</li>
+      <li><strong>Email Address:</strong> You sign in with it, through Google or with a code that we send to it. Only administrators see it</li>
       <li><strong>Technical Data:</strong> IP address, browser type, device information</li>
       <li><strong>Cookies:</strong> To keep you signed in</li>
       <li><strong>Preferences:</strong> The order of the crew table, for you alone</li>
