@@ -40,7 +40,5 @@ const serviceWorker: Plugin = {
 export default defineConfig({
   root: here("."),
   plugins: [react(), serviceWorker],
-  // The pictures of the knowledge page are in the folder of the old app.
-  server: { fs: { allow: [here("..")] } },
   build: { outDir: OUT, emptyOutDir: true, assetsInlineLimit: 0 },
 });

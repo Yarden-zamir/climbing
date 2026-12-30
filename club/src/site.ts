@@ -7,7 +7,7 @@
 import { createHooks } from "kitshn/react";
 import { createSite, loadSdk, type Me, type Row, type Upload } from "kitshn/site";
 import { reach } from "./errors";
-import { readers, type Collection, type JoinRequest, type Kept, type Rows } from "./model/rows";
+import { readers, type Collection, type Kept, type Rows } from "./model/rows";
 import type { DeviceAction, DeviceAnswer } from "./notifications";
 
 export type { Me };
@@ -20,7 +20,7 @@ type News =
   | { type: "meme_uploaded"; memeId: string };
 
 type Contract = {
-  collections: Rows & { requests: JoinRequest };
+  collections: Rows;
   queries: Record<never, never>;
   keys: "crew_sort";
   hooks: { meta: { url: string }; push: DeviceAction; notify: News; broadcast: { title: string; body: string } };
@@ -73,12 +73,6 @@ export const changeRow = async <C extends Collection>(name: C, { id, revision }:
 
 export const removeRow = (name: Collection, { id, revision }: { id: string; revision: string }) =>
   write(() => site.collection(name).delete(id, { ifRevision: revision }));
-
-// ── Join requests ───────────────────────────────────────────────────────────
-
-export const askToJoin = (email: string) => write(() => site.collection("requests").add({ email }));
-export const joinRequests = () => reach(() => site.collection("requests").list({ limit: 50, includeTotal: true }));
-export const removeJoinRequest = (id: string) => write(() => site.collection("requests").delete(id));
 
 // ── Preferences of a member ─────────────────────────────────────────────────
 

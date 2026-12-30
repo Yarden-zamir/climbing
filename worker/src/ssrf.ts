@@ -1,11 +1,11 @@
 // What the Worker may fetch. Two layers: a URL that names a private, loopback or link-local address (or a local name)
-// is refused for any host, and only the Google Photos hosts of utils/metadata_parser.py are fetched at all.
+// is refused for any host, and only the hosts of Google Photos are fetched at all.
 //
 // Known limit: a public name that resolves to a private address is not checked, because a Worker cannot resolve DNS
 // before it fetches. The allowlist makes that moot today. Revisit when ALLOWED_HOSTS takes hosts that the club does not
 // trust, for example by resolving the name over DNS-over-HTTPS first.
 
-/** The same hosts as ALLOWED_FETCH_HOSTS in utils/metadata_parser.py; a subdomain of one is allowed too. */
+/** The hosts of Google Photos. A subdomain of one is allowed too. */
 export const ALLOWED_HOSTS = ["photos.app.goo.gl", "photos.google.com", "googleusercontent.com"] as const;
 
 const LOCAL_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa", ".lan"];

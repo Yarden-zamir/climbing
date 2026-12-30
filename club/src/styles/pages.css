@@ -61,9 +61,8 @@
   dt { color: var(--soft); }
 }
 .card { margin-bottom: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); h2 { margin: 0 0 0.75rem; color: var(--teal); font-size: 1.2rem; } }
-.entries, .requests { margin: 1rem 0 0; padding: 0; list-style: none; }
+.entries { margin: 1rem 0 0; padding: 0; list-style: none; }
 .entries { display: flex; flex-wrap: wrap; gap: 0.5rem; li { display: flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.4rem 0.2rem 0.9rem; border-radius: 20px; background: #333; } .close { font-size: 1.1rem; } }
-.requests li { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--line); span { flex: 1; overflow-wrap: anywhere; } time { color: var(--soft); } }
 
 @media (max-width: 600px) {
   .text-page, .admin { padding: 1rem; }

@@ -1,12 +1,5 @@
-/server/__pycache__
-*.pyc
-/logs
-*.rdb
 .env
-climbing.egg-info/
 *.pem
-/demo/node_modules
-/demo/dist
-/worker/node_modules
-/club/node_modules
 /club/dist
+/club/node_modules
+/worker/node_modules

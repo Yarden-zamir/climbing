@@ -45,7 +45,6 @@ export type Location = {
 export type Meme = { pictures: Picture[] };
 export type CatalogKind = "skill" | "achievement" | "attribute";
 export type CatalogEntry = { kind: CatalogKind; name: string };
-export type JoinRequest = { email: string };
 
 export type Rows = {
   crew: Climber;

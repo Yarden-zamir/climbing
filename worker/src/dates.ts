@@ -1,4 +1,4 @@
-// A port of dates.py: Google Photos shows dates without a year for the current year and as ranges for multi-day albums.
+// Google Photos shows dates without a year for the current year, and as ranges for albums of several days.
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH_NAMES = [
@@ -19,7 +19,7 @@ const MONTH_NAMES = [
 const isDigits = (text: string) => text !== "" && [...text].every((c) => c >= "0" && c <= "9");
 const words = (text: string) => text.split(/[\s,]+/).filter((word) => word !== "");
 
-/** The year that the text names anywhere (`20xx` as a whole word), as YEAR_PATTERN in dates.py. */
+/** The year that the text names anywhere (`20xx` as a whole word). */
 export function explicitYear(text: string): number | null {
   const found = words(text.replaceAll("–", " ").replaceAll("—", " ").replaceAll("-", " ").replaceAll(".", " ")).find(
     (word) => word.length === 4 && word.startsWith("20") && isDigits(word),
@@ -27,7 +27,7 @@ export function explicitYear(text: string): number | null {
   return found === undefined ? null : Number(found);
 }
 
-/** A month name or its three-letter form ("sept" too), as the formats `%B` and `%b`. */
+/** A month name or its three-letter form ("sept" too). */
 function monthOf(word: string): number | null {
   const lower = word.toLowerCase();
   const short = lower === "sept" ? "sep" : lower;
@@ -39,7 +39,7 @@ function monthOf(word: string): number | null {
 
 /**
  * The day of an album date as `YYYY-MM-DD`, or null. A range gives its first day; a yearless date is the latest one
- * on or before `reference` (the time the album was added), as parse_album_date in dates.py.
+ * on or before `reference` (the time the album was added).
  */
 export function parseAlbumDate(text: string, reference: Date = new Date()): string | null {
   let clean = text;
@@ -73,7 +73,7 @@ export function parseAlbumDate(text: string, reference: Date = new Date()): stri
   return date.toISOString().slice(0, 10);
 }
 
-/** The date with a year, as normalize_album_date in utils/metadata_parser.py. */
+/** The date with a year. */
 export function normalizeAlbumDate(text: string, now: Date = new Date()): string {
   const trimmed = text.trim();
   if (trimmed === "" || explicitYear(trimmed) !== null) return trimmed;

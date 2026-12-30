@@ -121,15 +121,3 @@ it("deletes a place on the second try when the first one stopped halfway", async
   expect(site.rows("albums").map(({ data }) => data.location)).toEqual(["cove", "cove"]);
   await close();
 });
-
-it("reads who wants to join", async () => {
-  const club = sampleClub();
-  club.rows.push({ collection: "requests", id: "r1", data: { email: "new@example.com" }, version: 1, createdBy: null, createdAt: Date.now(), updatedAt: Date.now() });
-  site.load(club);
-  const { page, close } = await visit(browser, `${site.url}/admin`);
-  await page.getByRole("tab", { name: "Join Requests" }).click();
-  await page.getByText("new@example.com").waitFor();
-  await page.getByRole("button", { name: "Remove" }).click();
-  await page.getByText("Nobody is waiting.").waitFor();
-  await close();
-});

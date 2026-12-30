@@ -83,15 +83,6 @@ describe.each(IDENTITIES)("%s", (identity) => {
     expect(await allowed("DELETE", "data/catalog/belay")).toBe(mayAdminister(visitor));
   });
 
-  it("may ask to join, and only administrators read who asked", async () => {
-    expect(await allowed("POST", "data/requests", { email: "new@example.com" })).toBe(true);
-    expect((await ask("POST", "data/requests", { email: "new@example.com", name: "x" })).status).toBe(400);
-    expect(await allowed("GET", "data/requests")).toBe(mayAdminister(visitor));
-    const [request] = sites[identity].rows("requests");
-    expect(await allowed("PATCH", `data/requests/${request!.id}`, { email: "other@example.com" })).toBe(false);
-    expect(await allowed("DELETE", `data/requests/${request!.id}`)).toBe(mayAdminister(visitor));
-  });
-
   it("keeps a preference only for a member", async () => {
     expect(await allowed("PUT", "kv/me/crew_sort", { sortKey: "name", sortDir: "asc" })).toBe(mayAdd(visitor));
   });

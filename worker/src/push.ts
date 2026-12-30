@@ -1,9 +1,9 @@
-// A port of the device subscriptions and the fan-out of routes/notifications.py. A device is one browser push
-// subscription in the KV namespace PUSH_DEVICES; a fan-out sends one event to every device that wants its type.
+// The devices of the members and what they receive. A device is one browser push subscription in the KV namespace
+// PUSH_DEVICES; a fan-out sends one event to every device that wants its type.
 import { buildPushPayload, type PushSubscription } from "@block65/webcrypto-web-push";
 import type { Fetcher } from "./meta.ts";
 
-/** The preference keys of NotificationPreferences in routes/notifications.py. */
+/** What a device can turn on and off. */
 export const EVENT_TYPES = ["album_created", "crew_member_added", "meme_uploaded", "system_announcements"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 export type Preferences = Readonly<Record<EventType, boolean>>;
@@ -33,23 +33,20 @@ export type Notification = {
   readonly data: Readonly<Record<string, string>>;
 };
 
-// Keep the subscriptions of the first private site in place. Every other site gets its own namespace. The value is the
-// id of an existing card, so it stays as it is.
-const PRIVATE_SITE = "app-climbing-999493699-demo-prod";
-const devicePrefix = (cardId: string) =>
-  cardId === PRIVATE_SITE ? "device:" : `site:${encodeURIComponent(cardId)}:device:`;
+/** Each site has devices of its own. */
+const devicePrefix = (cardId: string) => `site:${encodeURIComponent(cardId)}:device:`;
 const ICON = "/static/favicon/android-chrome-192x192.png";
 const BADGE = "/static/favicon/favicon-32x32.png";
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-/** A Google Photos image at `size` pixels, as sized_google_image_url in main.py; any other URL stays. */
+/** A Google Photos image at `size` pixels; any other URL stays. */
 export function sizedImage(url: string, size: number): string {
   if (!url.includes("googleusercontent.com")) return url;
   const at = url.indexOf("=");
   return `${at === -1 ? url : url.slice(0, at)}=s${size}-rw`;
 }
 
-/** The notification of an event, as create_notification_payload in routes/notifications.py. */
+/** The notification of an event. */
 export function notificationOf(event: SiteEvent, creator: string): { type: EventType; notification: Notification } {
   switch (event.type) {
     case "album_created": {
@@ -117,17 +114,16 @@ const base64Url = (bytes: Uint8Array) =>
 const fromBase64Url = (text: string) =>
   base64ToBytes(text.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - (text.length % 4)) % 4));
 
-/**
- * The VAPID keys of the format that config.py takes: VAPID_PRIVATE_KEY_B64 is the base64 of a PKCS8 PEM file
- * (scripts/generate_vapid_keys.py). The public key comes from the private one, so the two can never disagree.
- */
-/** The keys of `VapidKeys`, all present. */
 export interface Vapid {
   readonly subject: string;
   readonly publicKey: string;
   readonly privateKey: string;
 }
 
+/**
+ * Reads VAPID_PRIVATE_KEY_B64, the base64 of a PKCS8 PEM file (README.md says how to make one). The public key comes
+ * from the private one, so the two can never disagree.
+ */
 export async function vapidKeys(privateKeyB64: string, subject: string): Promise<Vapid> {
   const pem = new TextDecoder().decode(base64ToBytes(privateKeyB64));
   const begin = "-----BEGIN PRIVATE KEY-----";
@@ -203,7 +199,7 @@ export async function readNotice(kv: KVNamespace, cardId: string, principal: str
   return notice.notification;
 }
 
-/** Sends one notification to every device that wants `type`, as send_push_notification_to_subscriptions. */
+/** Sends one notification to every device that wants `type`. */
 export async function fanOut(
   kv: KVNamespace,
   cardId: string,
@@ -217,16 +213,14 @@ export async function fanOut(
   let failed = 0;
   let removed = 0;
   const devices = await allDevices(kv, cardId);
-  const legacy = cardId === PRIVATE_SITE;
   const targets = devices.filter(({ device }) => {
-    if (!device.preferences[type]) return false;
-    if (!device.principalId) return legacy && recipients === undefined;
+    if (!device.preferences[type] || !device.principalId) return false;
     return recipients === undefined || recipients.includes(device.principalId);
   });
   const skipped = devices.length - targets.length;
-  // The old private site still runs its original service worker. All new sites receive only a random receipt.
+  // A device receives only a random receipt, and asks for the text with it.
   const id = crypto.randomUUID();
-  if (!legacy && targets.length) {
+  if (targets.length) {
     const notice: Notice = {
       type,
       expires: Date.now() + TTL * 1000,
@@ -237,7 +231,7 @@ export async function fanOut(
   }
   for (const { key, device } of targets) {
     try {
-      const payload = await buildPushPayload({ data: legacy ? notification : { id }, options: { ttl: TTL, urgency: "normal" } }, device.subscription, vapid);
+      const payload = await buildPushPayload({ data: { id }, options: { ttl: TTL, urgency: "normal" } }, device.subscription, vapid);
       const response = await fetcher(device.subscription.endpoint, { ...payload, redirect: "error" });
       await response.body?.cancel();
       if (response.status === 404 || response.status === 410) {

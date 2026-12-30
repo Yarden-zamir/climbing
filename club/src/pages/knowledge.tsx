@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import FULL from "../../../static/knowledge-full.webp?url";
-import PREVIEW from "../../../static/knowledge-preview.webp?url";
+import FULL from "../../pictures/knowledge-full.webp?url";
+import PREVIEW from "../../pictures/knowledge-preview.webp?url";
 import { fit, move, zoom, type View } from "../model/viewport";
 
 // A daily job of the repository draws both pictures (scripts/snapshot_knowledge.py).
