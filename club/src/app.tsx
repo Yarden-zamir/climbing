@@ -125,12 +125,12 @@ const BrokenPage = ({ error }: { error: unknown }) => (
   </Message>
 );
 
-/** For somebody who has signed in and is no member: without this note, every button would ask to sign in again. */
+/** For somebody who has signed in and may not add: without this note, every button would ask to sign in again. */
 function WaitingNote() {
   if (!isWaiting(useVisitor())) return null;
   return (
     <p className="note top" role="status">
-      You are signed in, but this address is no member of the club yet. You can look around.
+      You are signed in, but you cannot add anything with this address. You can look around.
       <button className="button" onClick={() => signOut()}>Logout</button>
     </p>
   );

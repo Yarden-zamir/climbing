@@ -36,11 +36,11 @@ describe("a guest", () => {
     await close();
   });
 
-  it("gets the sign-in for a change, and reads how to become a member", async () => {
+  it("gets the sign-in for a change, with nothing to fill in", async () => {
     const { page, close } = await visit(browser, `${guestSite.url}/albums`);
     await page.getByRole("button", { name: "Add an album" }).click();
     const dialog = page.getByRole("dialog", { name: "Sign in to do that" });
-    await dialog.getByText("Ask somebody from the club").waitFor();
+    await dialog.getByText("right away").waitFor();
     expect(await dialog.getByRole("textbox").count()).toBe(0);
     // The sign-in of kitshn brings the visitor back to what they wanted to do.
     const signIn = page.waitForRequest((request) => new URL(request.url()).pathname === "/_kitshn/login");

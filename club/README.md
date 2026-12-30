@@ -63,12 +63,12 @@ Five rules keep it simple:
 | Who | How they get in | What they can do |
 | --- | --- | --- |
 | Everybody | Opens the address | Read everything |
-| Member (`use`) | Signs in with Google or a code by email | Add things, change and delete their own |
+| Member (`use`) | Signs in with Google or a code by email. Nobody has to let them in | Add things, change and delete their own |
 | Administrator (`control`) | The same | Change everything, manage the names of skills and attributes, refresh album covers, send an announcement |
 
-Somebody new asks a person from the club. Add a Member with their email address in kitshn, give them `use` on this site, and tell them. The app sends no message about it.
+The site has a share with **Anyone who signs in** (`all:signed-in`) at `use` on the kitshn map. To close the club to new people, remove it and share the site with each person instead.
 
-To end a membership, remove the grant in kitshn. Their things stay, and administrators can change them.
+To stop somebody, open **Active Site → Visitors** on the map and choose **Block**. Their things stay, and administrators can change or delete them. A blocked person can come back with another address. kitshn limits how much one visitor writes in a day.
 
 ## What to know
 
